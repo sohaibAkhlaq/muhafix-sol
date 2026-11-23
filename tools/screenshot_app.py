@@ -35,7 +35,7 @@ SHOTS = [
 ]
 
 
-async def _shoot(ws_url: str, url: str, out: Path, scroll: int, height: int, wait: float) -> None:
+async def _shoot(ws_url: str, url: str, out: Path, scroll: int, height: int, wait: float, width: int = 1400) -> None:
     conn = await websocket_connect(ws_url, max_message_size=200 * 1024 * 1024)
     msg_id = 0
 
@@ -49,7 +49,7 @@ async def _shoot(ws_url: str, url: str, out: Path, scroll: int, height: int, wai
             if reply.get("id") == my:
                 return reply.get("result", {})
 
-    await call("Emulation.setDeviceMetricsOverride", width=1400, height=height, deviceScaleFactor=1, mobile=False)
+    await call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
     await call("Page.enable")
     await call("Page.navigate", url=url)
     time.sleep(wait)
@@ -66,6 +66,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8599)
     ap.add_argument("--wait", type=float, default=25.0)
+    ap.add_argument("--width", type=int, default=1400, help="viewport width in px")
+    ap.add_argument("--out-dir", default=None, help="write here instead of reports/figures")
+    ap.add_argument("--suffix", default="", help="appended to each file name")
     a = ap.parse_args()
     chrome = next((c for c in CHROME_CANDIDATES if Path(c).exists()), CHROME_CANDIDATES[-1])
     profile = tempfile.mkdtemp()
@@ -80,12 +83,12 @@ def main() -> None:
             except OSError:
                 time.sleep(0.3)
         ws = next(p["webSocketDebuggerUrl"] for p in pages if p.get("type") == "page")
-        figs = ROOT / "reports" / "figures"
+        figs = Path(a.out_dir) if a.out_dir else ROOT / "reports" / "figures"
         figs.mkdir(parents=True, exist_ok=True)
         for name, query, scroll, height in SHOTS:
-            out = figs / f"{name}.png"
+            out = figs / f"{name}{a.suffix}.png"
             IOLoop.current().run_sync(lambda: _shoot(ws, f"http://localhost:{a.port}/{query}", out, scroll,
-                                                     height, a.wait))
+                                                     height, a.wait, a.width))
             print("wrote", out)
     finally:
         proc.terminate()
