@@ -46,3 +46,6 @@ data/processed_v2/*
 !data/processed_v2/build_summary.json
 !data/processed_v2/smartbugs_exclusion.csv
 models/v2/experiments/
+
+# local working files (web page source, Linux wheels for WSL, handoff notes)
+local_work/
