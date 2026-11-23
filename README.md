@@ -18,6 +18,12 @@ from models trained by the group; no rule-based analyser runs at prediction time
 
 ## Quick start (app only, ~2 minutes)
 
+**One click:** on Windows double-click `run.bat`; on Linux, macOS or WSL run `bash run.sh`. The first run creates the
+environment and installs the packages; later runs start the app in seconds at http://localhost:8501. If Windows
+Smart App Control blocks the libraries, `run.bat` starts the app inside WSL automatically.
+
+Manual setup:
+
 Requires **Python 3.12 or newer** (developed and tested on Python 3.14); the pinned numpy and
 scipy versions do not install on older Pythons.
 
