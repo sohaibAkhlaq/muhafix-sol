@@ -1,0 +1,9 @@
+{
+  "vocab_docs": 20000,
+  "distinct_ngrams_after_chunk_prune": 734690,
+  "eligible_ngrams": 290531,
+  "vocabulary_size": 20000,
+  "normalise_identifiers": false,
+  "single_contract_transform_ms": 4.0,
+  "svd_explained_variance": 0.8040533065795898
+}

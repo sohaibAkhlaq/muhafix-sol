@@ -36,6 +36,13 @@ streamlit run app/app.py
 
 The frozen model (`models/`) is committed, so the app runs without downloading or training anything.
 
+### Streamlit Community Cloud deployment
+
+The repository is configured for one-click deployment on [Streamlit Community Cloud](https://share.streamlit.io/):
+- **Repository / branch:** `tlhaasami/muhafix-sol` / `main`
+- **Main file path:** `app/app.py`
+- **Python version (Advanced settings):** select **Python 3.12 or newer** (required by `requirements.txt`).
+
 ## Reproduce everything
 
 ```bash

@@ -257,8 +257,8 @@ def appendix(doc: Doc, f: Facts) -> None:
               widths=[6.5, 7.5, 2.8], font=8)
     doc.h("Appendix B - User guide")
     doc.numbered([
-        "Install once: python -m venv .venv, activate it, pip install -r requirements.txt.",
-        "Start: streamlit run app/app.py - the browser opens at http://localhost:8501.",
+        "One-click launch: double-click run.bat on Windows (or run bash run.sh on Linux/macOS/WSL). Manual setup: python -m venv .venv, activate it, pip install -r requirements.txt, and run streamlit run app/app.py.",
+        "Open http://localhost:8501 in your browser.",
         "Paste a contract into the text box, upload a .sol file, or pick a sample in the sidebar; press Scan.",
         "Read the risk badge and the bars: a bar that crosses its dark tick is flagged.",
         "Choose a weakness type under 'Where in the code?' to see its plain-language meaning and the highlighted lines.",

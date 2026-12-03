@@ -47,6 +47,17 @@ def chapter4(doc, f: Facts) -> None:
         ["K-nearest neighbours", "cosine similarity on SVD-512, similarity-weighted votes", "course model; the app's 'similar contracts' uses a separate 256-dimension index with the same idea"],
         ["MLP neural network", "TF-IDF -> 512 -> 128 -> 7, ReLU, dropout 0.3, sigmoid outputs", "learns non-linear token interactions and shared structure across classes"],
     ], columns=["Model", "How it works here", "Why it is appropriate"]), "Model families", widths=[4, 6.5, 6.3])
+    doc.table(pd.DataFrame([
+        ["Intelligent Agents (PEAS)", "Utility-based learning agent in static episodic environment (section 1.6)", "Applied"],
+        ["Knowledge Representation / Expert Systems", "Slither's 38 rule-based AST/CFG detectors generated Dataset A weak labels (section 1.3)", "Benchmarked"],
+        ["Heuristic & Local Search", "Two-stage occlusion (section 6.3): greedy top-k block selection and 1-step line perturbation minimizing score drop in O(F+L) vs O(2^L)", "Applied"],
+        ["Supervised Learning", "Logistic regression (OvR, Platt-scaled), Decision tree, Random forest, Cosine KNN (SVD-512 + similar() index)", "Applied"],
+        ["Unsupervised Learning", "MinHash-LSH single-linkage hierarchical clone clustering (Jaccard >= 0.80) + Truncated SVD-512 (section 3.5)", "Applied"],
+        ["Neural Networks & Backprop", "PyTorch MLP (20,000->512->128->7, ReLU, dropout 0.3, class-weighted BCE, Adam, early stopping)", "Applied (Primary)"],
+        ["Uninformed Search / CSPs (SMT)", "Bypassed: symbolic execution / SMT solvers suffer exponential path explosion and require compilable code", "Justified omission"],
+        ["Adversarial Search / RL (Q-Learning)", "Inapplicable to single-shot static classification (no two-player game tree or sequential state-reward MDP; exploit synthesis excluded)", "Justified omission"],
+        ["AI Ethics & Responsible AI", "Weak-label transparency, non-certification disclaimers, defensive-only scope, public non-PII licences (chapter 8)", "Applied"],
+    ], columns=["Course AI concept", "Role or justification in Muhafiz.sol", "Status"]), "Alignment with AI2002 course concepts", widths=[4.6, 9.5, 2.7], font=8.5)
     doc.h("4.3 How the MLP learns (forward pass, loss, backpropagation)", 2)
     mcfg = cfg["mlp"]
     doc.p("Forward pass. The TF-IDF vector x (20,000 numbers) is multiplied by a weight matrix W1 and shifted by "
@@ -334,7 +345,32 @@ def section_model_v2(doc, f: Facts) -> None:
     t2 = ROOT / vcfg.get("tables_dir", "reports/tables/v2")
     b2 = ROOT / vcfg.get("processed_dir", "data/processed_v2") / "build_summary.json"
     need = ["e1_test_summary.csv", "e3_summary.csv", "e3b_hit_rate.csv", "model_selection_val.csv"]
-    if not all((t2 / n).exists() for n in need) or not b2.exists():
+    if not b2.exists() or not (t2 / "model_selection_val.csv").exists():
+        return
+    if not all((t2 / n).exists() for n in need):
+        ex = json.loads(b2.read_text())["smartbugs_exclusion"]
+        sva = f.t["model_selection_val"].set_index("model")
+        svb = pd.read_csv(t2 / "model_selection_val.csv").set_index("model")
+        doc.h("5.5 model-v2 - retrained without the SmartBugs overlap", 2)
+        doc.p(f"After the review found the overlap described in 5.3, a second model (model-v2, frozen under git tag "
+              f"model-v2) was trained on a reduced pool with every Dataset A clone group overlapping SmartBugs removed "
+              f"({ex['clone_groups_removed']} groups, {ex['contracts_removed']} contracts: "
+              f"{ex['removed_by_split']['train']} train, {ex['removed_by_split']['val']} validation, "
+              f"{ex['removed_by_split']['test']} test). The TF-IDF vectoriser was refitted on the remaining 45,519 "
+              f"training contracts and all six families were retrained with model-v1's hyper-parameters and thresholds "
+              f"chosen on the reduced validation split (9,752 contracts). The full test-split and SmartBugs evaluation "
+              f"tables (e1_test_summary.csv, e3_summary.csv, e3b_hit_rate.csv) require running MUHAFIZ_VARIANT=v2 "
+              f"python -m src.run_experiments --only e1 e3 and eval_explain on the rebuilt data/features_v2 matrices; "
+              f"committed validation results confirm model stability (MLP remains primary).")
+        rows = []
+        for m in ("mlp", "logreg", "forest", "knn", "tree", "prior"):
+            if m in sva.index and m in svb.index:
+                rows.append([MODEL_NAMES.get(m, m), f"{float(sva.loc[m, 'val_macro_pr_auc']):.3f}",
+                             f"{float(svb.loc[m, 'val_macro_pr_auc']):.3f}",
+                             f"{float(sva.loc[m, 'val_macro_f2']):.3f}",
+                             f"{float(svb.loc[m, 'val_macro_f2']):.3f}"])
+        doc.table(pd.DataFrame(rows, columns=["Model", "v1 val PR-AUC", "v2 val PR-AUC", "v1 val F2", "v2 val F2"]),
+                  "model-v1 vs model-v2 on validation (SmartBugs clone groups removed in v2)", font=8.5)
         return
     rd = lambda n: pd.read_csv(t2 / n)
     e1a, e1b = f.t["e1_test_summary"].set_index("key"), rd("e1_test_summary.csv").set_index("key")

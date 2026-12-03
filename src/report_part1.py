@@ -123,6 +123,15 @@ def chapter1(doc, f: Facts) -> None:
                               "three similar training contracts and a downloadable report."),
         ("Decision supported: ", "deploy, fix specific functions first, or send for a full manual audit."),
     ])
+    doc.p("Intelligent agent formulation (PEAS). Under the course agent taxonomy, Muhafiz.sol acts as a "
+          "utility-based learning agent operating in a static, stochastic, episodic, single-agent environment "
+          "(discrete token input mapped to continuous risk probabilities):")
+    doc.table(pd.DataFrame([
+        ["Performance measure (P)", "Macro PR-AUC (primary), F2 score (recall weighted 4x precision), top-3 line hit-rate, inference latency"],
+        ["Environment (E)", "Static, uncompiled or flattened Solidity (.sol) smart contract source code"],
+        ["Actuators (A)", "Risk badge, per-class probability bars with thresholds, highlighted lines, similar contracts, Markdown/JSON/CSV reports"],
+        ["Sensors (S)", "Input validator, line-preserving comment cleaner, literal normaliser, regex Solidity tokeniser"],
+    ], columns=["PEAS element", "Mapping in Muhafiz.sol"]), "PEAS formulation of Muhafiz.sol", widths=[4.5, 12.3])
 
 
 def chapter2(doc, f: Facts) -> None:
@@ -264,6 +273,13 @@ def chapter3(doc, f: Facts) -> None:
               + ". Thresholds chosen on validation are therefore applied to a slightly different label mix on test.")
     doc.p(f"A by-product is a direct measurement of label noise: {d['exact_groups_with_label_conflicts']:,} groups of "
           "identical (normalised) code carry different Slither labels.")
+    doc.p("Unsupervised clustering design choice. Computing connected components over LSH-confirmed pairs (Jaccard >= 0.80) "
+          "is mathematically equivalent to single-linkage agglomerative hierarchical clustering cut at distance 0.20, "
+          "running in near-linear time instead of materialising a dense O(N^2) distance matrix (~17 GB RAM on 65,058 "
+          "contracts). Standard K-Means was deliberately avoided here because it requires pre-specifying k, imposes "
+          "spherical Euclidean centroids rather than token-set Jaccard overlap, and can split near-duplicate clones across "
+          "cluster boundaries (re-introducing leakage). Truncated SVD (512 components, 80.4% explained variance) provides "
+          "unsupervised dense dimensionality reduction for KNN and the similar-contracts index.")
     doc.figure(FIG / "duplicate_groups.png", "Contracts by clone-group size after exact de-duplication", 14)
     doc.figure(FIG / "label_distribution.png", "Class prevalence per split (cluster-aware split)", 15)
     doc.figure(FIG / "label_cooccurrence.png", "Label co-occurrence: probability of the column class given the row class", 11)

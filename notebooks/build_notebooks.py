@@ -58,12 +58,19 @@ NOTEBOOKS = {
         code("pd.read_csv(T / 'detector_frequency.csv').head(40)"),
         code("pd.read_csv(T / 'family_distribution.csv')"),
         md("## Ten random contracts with their labels (sanity check)"),
-        code("df = pd.read_parquet(ROOT / 'data/processed/dataset.parquet', columns=['address','contract_name','labels','detectors','n_lines','snippet'])\n"
-             "sample = df.sample(10, random_state=42)\n"
-             "for r in sample.itertuples():\n"
-             "    print(f'{r.address}  {r.contract_name}  lines={r.n_lines}')\n"
-             "    print('  detectors:', list(r.detectors)); print('  classes  :', list(r.labels))\n"
-             "    print('  ' + '\\n  '.join(r.snippet.splitlines()[:4])); print()"),
+        code("ds_path = ROOT / 'data/processed/dataset.parquet'\n"
+             "if ds_path.exists():\n"
+             "    df = pd.read_parquet(ds_path, columns=['address','contract_name','labels','detectors','n_lines','snippet'])\n"
+             "    sample = df.sample(10, random_state=42)\n"
+             "    rows = [{'address': r.address, 'contract_name': r.contract_name, 'n_lines': int(r.n_lines),\n"
+             "             'detectors': list(r.detectors), 'labels': list(r.labels),\n"
+             "             'snippet_head': r.snippet.splitlines()[:4]} for r in sample.itertuples()]\n"
+             "else:\n"
+             "    rows = json.load(open(ROOT / 'data/processed/audit_sample_10.json', encoding='utf-8'))\n"
+             "for r in rows:\n"
+             "    print(f\"{r['address']}  {r['contract_name']}  lines={r['n_lines']}\")\n"
+             "    print('  detectors:', r['detectors']); print('  classes  :', r['labels'])\n"
+             "    print('  ' + '\\n  '.join(r['snippet_head'])); print()"),
     ],
     "02_eda.ipynb": [
         md("# 02 - Exploratory data analysis\nBlueprint P1.8: class balance per split, contract lengths, "

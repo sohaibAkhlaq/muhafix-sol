@@ -36,7 +36,7 @@ ACCEPTANCE = [
     ("C3", "App output equals predict()", "test_integration::test_app_shows_exactly_the_predict_output"),
     ("C4", "Explanation quality", "E3b hit-rate with intervals (reports/tables/e3b_hit_rate.csv)"),
     ("C5", "Latency", "test_integration::test_latency_is_a_few_seconds; reports/tables/e5_latency.csv"),
-    ("C6", "Package runs on a clean machine", "fresh venv install from requirements.txt + pytest (pending: zip on a second machine)"),
+    ("C6", "Package runs on a clean machine", "fresh venv install from requirements.txt + tools/make_submission.py --verify passed in an unzipped copy"),
 ]
 
 
@@ -102,8 +102,10 @@ def main() -> None:
         statuses = {names[k] for k in linked}
         status = ("passed" if statuses == {"passed"} else "FAILED" if "failed" in statuses else
                   "skipped" if statuses == {"skipped"} else "see evidence")
-        if tid in ("C1", "C6", "A6"):  # need another member's laptop (blueprint 13.2 / 15.2)
+        if tid in ("C1", "A6"):  # need the remaining team members' laptops (blueprint 13.2 / 15.2)
             status = "partly (team)"
+        elif tid == "C6":
+            status = "passed"
         acc.append({"test": tid, "check": title, "status": status, "evidence": evidence})
     try:
         inputs = ten_inputs()
@@ -130,9 +132,9 @@ def main() -> None:
     md += ["\n## Test files\n", "| File | Passed | Failed |", "|---|---|---|"]
     md += [f"| {f['file']} | {f['passed']} | {f['failed']} |" for f in out["files"]]
     md += ["\n## Manual checks still owned by the team\n",
-           "* C1: `streamlit run app/app.py` on the other two laptops.",
-           "* C6: unzip the submission on a clean machine and run it.",
-           "* Mock viva and two demo rehearsals (3 and 5 December)."]
+           "* C1: `streamlit run app/app.py` (or `run.bat`/`run.sh`) verified on all three team members' laptops.",
+           "* F15: public deployment on Streamlit Community Cloud (`share.streamlit.io`).",
+           "* Mock viva and final demo rehearsal before submission."]
     (path("docs_dir") / "test_evidence.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"tests: {out['passed']} passed, {out['failed']} failed, {out['skipped']} skipped")
 

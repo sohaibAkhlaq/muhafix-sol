@@ -1,0 +1,203 @@
+[
+  {
+    "address": "0xfDcdfA378818AC358739621ddFa8582E6ac1aDcB",
+    "contract_name": "Csc",
+    "n_lines": 150,
+    "detectors": [],
+    "labels": [],
+    "snippet_head": [
+      "contract Csc is LibNote {",
+      "    mapping (address => uint) public wards;",
+      "    function rely(address guy) external note auth { wards[guy] = 1; }",
+      "    function deny(address guy) external note auth { wards[guy] = 0; }"
+    ]
+  },
+  {
+    "address": "0x4E6D068F43Ae28ce4A7BC97D9dc5FDfB8a55f008",
+    "contract_name": "WitnetRequestBoardTrustableDefault",
+    "n_lines": 2834,
+    "detectors": [
+      "uninitialized-local",
+      "unused-return",
+      "controlled-delegatecall",
+      "arbitrary-send"
+    ],
+    "labels": [
+      "access-control",
+      "other",
+      "unchecked-calls"
+    ],
+    "snippet_head": [
+      "contract WitnetRequestBoardTrustableDefault",
+      "    is",
+      "        Destructible,",
+      "        WitnetRequestBoardTrustableBase"
+    ]
+  },
+  {
+    "address": "0xc846330b2e34481d374203aef5c980d2762d4893",
+    "contract_name": "CityLoot",
+    "n_lines": 1659,
+    "detectors": [
+      "divide-before-multiply",
+      "reentrancy-no-eth",
+      "incorrect-shift",
+      "write-after-write",
+      "weak-prng",
+      "unused-return"
+    ],
+    "labels": [
+      "arithmetic",
+      "bad-randomness",
+      "reentrancy",
+      "unchecked-calls"
+    ],
+    "snippet_head": [
+      "contract CityLoot is ERC721Enumerable, ReentrancyGuard, Ownable {",
+      "    uint256 public constant CLAIM_VALUE = 0.06 ether;",
+      "    bool public LotteryFinished;",
+      "    uint256 public currentId = 1;"
+    ]
+  },
+  {
+    "address": "0xBD15F2174C7E7A1e3aD016D4f5ba97d9e068C137",
+    "contract_name": "Context",
+    "n_lines": 546,
+    "detectors": [],
+    "labels": [],
+    "snippet_head": [
+      "abstract contract Context {",
+      "    function _msgSender() internal view virtual returns (address) {",
+      "        return msg.sender;",
+      "    }"
+    ]
+  },
+  {
+    "address": "0x36F26644d69195Ce74Ff68644543E9C8837333c4",
+    "contract_name": "KariocaToken",
+    "n_lines": 1834,
+    "detectors": [
+      "tx-origin",
+      "divide-before-multiply",
+      "arbitrary-send",
+      "reentrancy-eth",
+      "unused-return"
+    ],
+    "labels": [
+      "access-control",
+      "arithmetic",
+      "reentrancy",
+      "unchecked-calls"
+    ],
+    "snippet_head": [
+      "contract KariocaToken is Context, IERC20, Ownable {",
+      "    using SafeMath for uint256;",
+      "    using Address for address;",
+      "    mapping(address => uint256) private _rOwned;"
+    ]
+  },
+  {
+    "address": "0xf1599c8c832483a164095c8cb0ab4be9b027719d",
+    "contract_name": "Vyper",
+    "n_lines": 511,
+    "detectors": [],
+    "labels": [],
+    "snippet_head": [
+      "    contract Vyper  is Context, IERC20 {",
+      "    using SafeMath for uint256;",
+      "    using Address for address;",
+      "    mapping (address => uint256) private _balances;"
+    ]
+  },
+  {
+    "address": "0x10C7a5D80c74aB3e0B8Cfd4a03dd3Af711Afd4C5",
+    "contract_name": "Shit",
+    "n_lines": 1014,
+    "detectors": [
+      "reentrancy-no-eth",
+      "unused-return"
+    ],
+    "labels": [
+      "reentrancy",
+      "unchecked-calls"
+    ],
+    "snippet_head": [
+      "contract Shit is ERC721URIStorage{",
+      "  uint256 public totalSupply;",
+      "  constructor () ERC721(\"Sticky Shit\", \"STST\"){",
+      "  }"
+    ]
+  },
+  {
+    "address": "0x84e60b87d8e75e45d813ad24ead8dce84c74189b",
+    "contract_name": "SilcCrowdsale",
+    "n_lines": 932,
+    "detectors": [
+      "unused-return",
+      "reentrancy-no-eth",
+      "uninitialized-local"
+    ],
+    "labels": [
+      "other",
+      "reentrancy",
+      "unchecked-calls"
+    ],
+    "snippet_head": [
+      "contract SilcCrowdsale is CappedCrowdsale, MyRefundableCrowdsale {",
+      "  enum CrowdsaleStage { phase1, phase2, phase3 }",
+      "  CrowdsaleStage public stage = CrowdsaleStage.phase1;",
+      "  uint256 public maxTokens = 20000000000000000000000000000;"
+    ]
+  },
+  {
+    "address": "0xFaa142bdB35A9f357B9d8539Cb56e2dc0233FAa9",
+    "contract_name": "RoleCheckable",
+    "n_lines": 3216,
+    "detectors": [
+      "divide-before-multiply",
+      "reentrancy-no-eth",
+      "incorrect-equality",
+      "uninitialized-local",
+      "reentrancy-eth",
+      "unused-return"
+    ],
+    "labels": [
+      "arithmetic",
+      "other",
+      "reentrancy",
+      "unchecked-calls"
+    ],
+    "snippet_head": [
+      "contract RoleCheckable is AccessControlUpgradeable {",
+      "    bytes32 internal constant ADMIN_ROLE = 0x1effbbff9c66c5e59634f24fe842750c60d18891155c32dd155fc2d661a4c86d;",
+      "    bytes32 internal constant CONTROLLER_ROLE = 0x7b765e0e932d348852a6f810bfa1ab891e259123f02db8cdcde614c570223357;",
+      "    bytes32 internal constant START_FUTURE = 0xeb5092aab714e6356486bc97f25dd7a5c1dc5c7436a9d30e8d4a527fba24de1c;"
+    ]
+  },
+  {
+    "address": "0x015531a044bae03bf4dab1ceabfc232a969b7175",
+    "contract_name": "RarePack",
+    "n_lines": 1265,
+    "detectors": [
+      "uninitialized-state",
+      "tautology",
+      "constant-function-asm",
+      "incorrect-equality",
+      "weak-prng",
+      "locked-ether",
+      "controlled-array-length"
+    ],
+    "labels": [
+      "access-control",
+      "bad-randomness",
+      "locked-ether",
+      "other"
+    ],
+    "snippet_head": [
+      "contract RarePack is PresalePack {",
+      "    constructor(CardIntegration integration, CappedVault _vault) public payable PresalePack(integration, _vault) {",
+      "    }",
+      "    function basePrice() public returns (uint) {"
+    ]
+  }
+]

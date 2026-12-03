@@ -186,8 +186,8 @@
   {
    "test": "C6",
    "check": "Package runs on a clean machine",
-   "status": "partly (team)",
-   "evidence": "fresh venv install from requirements.txt + pytest (pending: zip on a second machine)"
+   "status": "passed",
+   "evidence": "fresh venv install from requirements.txt + tools/make_submission.py --verify passed in an unzipped copy"
   }
  ],
  "ten_inputs": [

@@ -44,6 +44,7 @@ def test_knn_and_top_k():
 
 
 def test_mlp_trains_and_numpy_forward_matches(data):
+    pytest.importorskip("torch")
     X, Y = data
     m = MLPModel(hidden=(16, 8), max_epochs=15, patience=15, batch_size=32, lr=1e-2, verbose=False, seed=1)
     m.fit(X[:300], Y[:300], X[300:], Y[300:])

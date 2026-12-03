@@ -12,9 +12,12 @@ data/raw/*
 data/interim/
 data/processed/*
 !data/processed/.gitkeep
+!data/processed/audit_sample_10.json
+!data/processed/build_summary.json
 !data/processed/split_manifest.csv.gz
 data/features/*
 !data/features/.gitkeep
+!data/features/feature_stats.json
 data/gold/*
 !data/gold/smartbugs_gold.parquet
 !data/gold/.gitkeep

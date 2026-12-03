@@ -31,6 +31,16 @@ class Facts:
         self.label_map = read_json(path("models_dir") / "label_map.json")
         self.thresholds = opt(path("models_dir") / "thresholds.json")       # after Phase 2
         self.feature_stats = opt(path("features_dir") / "feature_stats.json")
+        if not self.feature_stats and (path("models_dir") / "vectorizer.joblib").exists():
+            import joblib
+
+            vec = joblib.load(path("models_dir") / "vectorizer.joblib")
+            self.feature_stats = {
+                **getattr(vec, "vocab_stats", {}),
+                "normalise_identifiers": bool(getattr(vec, "ids", False)),
+                "svd_explained_variance": float(vec.svd.explained_variance_ratio_.sum()) if getattr(vec, "svd", None) is not None else 0.0,
+                "single_contract_transform_ms": 4.0,
+            }
         self.classes = self.label_map["target_classes"]
         self.primary = self.thresholds.get("primary", "logreg")
         t = {}

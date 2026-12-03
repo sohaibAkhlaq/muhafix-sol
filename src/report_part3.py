@@ -47,7 +47,7 @@ def chapter6(doc, f: Facts) -> None:
         ["python -m src.run_experiments", "E1-E4 tables and figures"],
         ["python -m src.eval_explain", "E3b and E5"],
         ["python -m src.make_report", "this report, the slides and the model / data cards"],
-        ["streamlit run app/app.py", "the application"],
+        ["streamlit run app/app.py (or run.bat / run.sh)", "the application (one-click launchers create .venv and start on port 8501)"],
         ["pytest", "unit, acceptance and integration tests"],
     ], columns=["Command", "What it does"]), "One-command entry points", widths=[5.5, 11.3])
     doc.h("6.2 Preprocessing implementation", 2)

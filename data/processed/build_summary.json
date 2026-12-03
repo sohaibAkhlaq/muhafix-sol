@@ -1,0 +1,51 @@
+{
+  "funnel": {
+    "rows_in_raw_shards": 120608,
+    "after_dropping_duplicate_addresses": 120608,
+    "after_dropping_failed_slither_runs": 120608,
+    "after_dropping_empty_or_tiny_sources": 120510,
+    "after_exact_deduplication": 65058
+  },
+  "dedup": {
+    "documents": 120510,
+    "unique_exact": 65058,
+    "exact_duplicates": 55452,
+    "exact_duplicate_pct": 46.01443863579786,
+    "near_duplicate_pairs": 1192678,
+    "groups": 31186,
+    "singleton_groups": 21564,
+    "largest_group": 7170,
+    "docs_in_multi_member_groups_pct": 82.10604929051532,
+    "exact_groups_with_label_conflicts": 56,
+    "exact_groups_with_duplicates": 9947,
+    "random_split_leakage_rate": 0.5852034019879085,
+    "group_split_leakage_rate": 0.0,
+    "groups_after_exact_dedup": 31186,
+    "largest_group_after_exact_dedup": 5319,
+    "giant_groups_forced_to_train": 6,
+    "contracts_in_giant_groups": 10085,
+    "largest_group_in_val_or_test": 593
+  },
+  "split_sizes": {
+    "train": 45540,
+    "val": 9759,
+    "test": 9759
+  },
+  "split_hashes": {
+    "train": "825876e9cb4a6df8366c20c1f47ac6e96548345ac2fc35222ce5780355c5897a",
+    "val": "85edb5a2a7099e10b6462c310f025dfdfde5cba3722fc26042edc504d9c296cb",
+    "test": "2cc3825e84c3ef7669df8dd6982131ff184724b496a5a4fc450ec6542c35ed43",
+    "random_train": "5894e253bf445982d9d3ec494cedcf9d5b58024af59f9436f02515cfa34bd672",
+    "random_val": "f321504b407fb1a6687418af743576b94b7ca0dda6871efd1be96f32aedd37e2",
+    "random_test": "dc057fe1c85ee1bf97f10966ca037218c59ce24244cd0f5577c849f97df4ea28"
+  },
+  "classes": [
+    "access-control",
+    "arithmetic",
+    "bad-randomness",
+    "locked-ether",
+    "other",
+    "reentrancy",
+    "unchecked-calls"
+  ]
+}
