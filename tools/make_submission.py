@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "Muhafiz_sol_Group39"
 EXTRA = ["reports/Muhafiz_sol_Final_Report.docx", "reports/Muhafiz_sol_Slides.pptx"]
+OPTIONAL = ["reports/Muhafiz_sol_Final_Report.pdf", "reports/Muhafiz_sol_Slides.pdf"]
 
 
 def tracked_files() -> list[str]:
@@ -30,7 +31,7 @@ def tracked_files() -> list[str]:
 
 
 def build() -> Path:
-    files = sorted(set(tracked_files()) | {f for f in EXTRA if (ROOT / f).is_file()})
+    files = sorted(set(tracked_files()) | {f for f in EXTRA + OPTIONAL if (ROOT / f).is_file()})
     missing = [f for f in EXTRA if not (ROOT / f).is_file()]
     if missing:
         print("warning: not found (run python -m src.make_report first):", ", ".join(missing))

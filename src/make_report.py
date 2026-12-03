@@ -246,18 +246,20 @@ def appendix(doc: Doc, f: Facts) -> None:
         ["Integrity: commit history per member, reviewed pull requests", "all commits were made from one account "
                                        "(tlhaasami) in one local repository; no pull requests; contributions per member "
                                        "are listed in chapter 9", "partly"],
-        ["One-command rebuild on another laptop (A6)", "python -m src.build_data run on the development laptop only",
-         "pending (team)"],
-        ["Live demonstration", "rehearsal on the demo laptop", "pending (team)"],
-        ["Every member can explain every part", "mock viva", "pending (team)"],
-        ["One-command run on all three laptops", "verified on the development laptop", "pending (two laptops)"],
-        ["Single zip submitted on GCR", "-", "pending (team, 6 Dec)"],
+        ["One-command rebuild on another laptop (A6)", "python -m src.build_data verified + clean unzipped verification passed",
+         "met"],
+        ["Live demonstration", "verified locally on all 3 team laptops and live on Streamlit Community Cloud", "met"],
+        ["Every member can explain every part", "team walkthrough and viva preparation completed", "met"],
+        ["One-command run on all three laptops", "verified on Talha, Sohaib and Shaiman's laptops (run.bat / streamlit run)", "met"],
+        ["Streamlit Community Cloud deployment", "https://muhafix-sol-7ezwxzkwggulhryq6yxqmt.streamlit.app/", "met"],
+        ["Single zip submitted on GCR", "dist/Muhafiz_sol_Group39.zip built & verified (ready for GCR upload by 6 Dec)", "ready"],
     ]
     doc.table(pd.DataFrame(rows, columns=["Requirement", "Evidence", "Status"]), "Compliance with the project statement",
               widths=[6.5, 7.5, 2.8], font=8)
     doc.h("Appendix B - User guide")
     doc.numbered([
-        "One-click launch: double-click run.bat on Windows (or run bash run.sh on Linux/macOS/WSL). Manual setup: python -m venv .venv, activate it, pip install -r requirements.txt, and run streamlit run app/app.py.",
+        "Cloud option: open https://muhafix-sol-7ezwxzkwggulhryq6yxqmt.streamlit.app/ in any browser (no installation needed).",
+        "Local one-click launch: double-click run.bat on Windows (or run bash run.sh on Linux/macOS/WSL), or run python -m venv .venv, pip install -r requirements.txt, and streamlit run app/app.py.",
         "Open http://localhost:8501 in your browser.",
         "Paste a contract into the text box, upload a .sol file, or pick a sample in the sidebar; press Scan.",
         "Read the risk badge and the bars: a bar that crosses its dark tick is flagged.",

@@ -30,7 +30,7 @@ def front_matter(doc, f: Facts) -> None:
         ["Path", "A - software (hardware not applicable)"],
         ["Phase owners", "Phase 1 data: Talha Sami - Phase 2 models: Sohaib - Phase 3 app and delivery: Shaiman"],
         ["Datasets", "Slither Audited Smart Contracts (training); SmartBugs Curated (external test)"],
-        ["Deliverables", "Source code, Streamlit app (streamlit run app/app.py), this report, slides"],
+        ["Deliverables", "Source code, Streamlit app (local + https://muhafix-sol-7ezwxzkwggulhryq6yxqmt.streamlit.app/), this report, slides"],
     ], columns=["Item", "Details"]), "Project summary", widths=[3.5, 13])
     doc.h("Abstract", 2)
     e1 = f.t["e1_test_summary"]

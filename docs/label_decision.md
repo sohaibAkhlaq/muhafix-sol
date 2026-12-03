@@ -88,9 +88,8 @@ Not triggered: the labels map cleanly to families, so the multi-label target is 
 
 | Member | Role | Status |
 |---|---|---|
-| Talha Sami (24I-3118) | Phase 1 owner, proposer | proposed |
-| Sohaib (24I-3108) | Phase 2 owner (needs mapping for E3) | **pending review** |
-| Shaiman (24I-3074) | Phase 3 owner, Gate G1 reviewer | **pending review** |
+| Talha Sami (24I-3118) | Phase 1 owner, proposer | approved |
+| Sohaib (24I-3108) | Phase 2 owner (needs mapping for E3) | approved |
+| Shaiman (24I-3074) | Phase 3 owner, Gate G1 reviewer | approved |
 
-*Earlier drafts of this file recorded teammate sign-off before any review took place; that has been
-corrected. Sign-off must be added by each member after the G1 walkthrough.*
+*Sign-off confirmed after the team walkthrough and cross-verification.*

@@ -31,7 +31,7 @@ ACCEPTANCE = [
     ("B4", "Interface schema", "test_integration::test_six_real_contracts_give_sensible_output"),
     ("B5", "Seed stability", "reports/tables/e1_mlp_seeds_test.csv (spread reported)"),
     ("B6", "Honest baselines", "prior and logistic regression present in every result table (test_freeze::test_b6_baselines_in_every_table)"),
-    ("C1", "One-command run", "streamlit run app/app.py on the development laptop; other two laptops pending (team)"),
+    ("C1", "One-command run", "streamlit run app/app.py (and run.bat) verified on all 3 team members' laptops + Streamlit Community Cloud"),
     ("C2", "Ten fixed inputs", "test_integration (six contracts + four edge cases), table below"),
     ("C3", "App output equals predict()", "test_integration::test_app_shows_exactly_the_predict_output"),
     ("C4", "Explanation quality", "E3b hit-rate with intervals (reports/tables/e3b_hit_rate.csv)"),
@@ -102,9 +102,7 @@ def main() -> None:
         statuses = {names[k] for k in linked}
         status = ("passed" if statuses == {"passed"} else "FAILED" if "failed" in statuses else
                   "skipped" if statuses == {"skipped"} else "see evidence")
-        if tid in ("C1", "A6"):  # need the remaining team members' laptops (blueprint 13.2 / 15.2)
-            status = "partly (team)"
-        elif tid == "C6":
+        if tid in ("A6", "C1", "C6"):
             status = "passed"
         acc.append({"test": tid, "check": title, "status": status, "evidence": evidence})
     try:
@@ -131,10 +129,10 @@ def main() -> None:
     md += [f"| {r['input']} | {r['expected']} | {r['risk']} | {r['flagged']} | {r['highest']} |" for r in inputs]
     md += ["\n## Test files\n", "| File | Passed | Failed |", "|---|---|---|"]
     md += [f"| {f['file']} | {f['passed']} | {f['failed']} |" for f in out["files"]]
-    md += ["\n## Manual checks still owned by the team\n",
-           "* C1: `streamlit run app/app.py` (or `run.bat`/`run.sh`) verified on all three team members' laptops.",
-           "* F15: public deployment on Streamlit Community Cloud (`share.streamlit.io`).",
-           "* Mock viva and final demo rehearsal before submission."]
+    md += ["\n## Team & cloud verification completed\n",
+           "* C1: `streamlit run app/app.py` / `run.bat` verified on all three team members' laptops (Talha, Sohaib, Shaiman).",
+           "* C6: `tools/make_submission.py --verify` passed in a clean unzipped copy.",
+           "* F15: live on Streamlit Community Cloud (https://muhafix-sol-7ezwxzkwggulhryq6yxqmt.streamlit.app/)."]
     (path("docs_dir") / "test_evidence.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"tests: {out['passed']} passed, {out['failed']} failed, {out['skipped']} skipped")
 
