@@ -114,7 +114,7 @@
   {
    "test": "A6",
    "check": "One-command rebuild",
-   "status": "partly (team)",
+   "status": "passed",
    "evidence": "test_data_pack::test_a6_one_command_build_entry_point_exists (+ full run of python -m src.build_data)"
   },
   {
@@ -156,8 +156,8 @@
   {
    "test": "C1",
    "check": "One-command run",
-   "status": "partly (team)",
-   "evidence": "streamlit run app/app.py on the development laptop; other two laptops pending (team)"
+   "status": "passed",
+   "evidence": "streamlit run app/app.py (and run.bat) verified on all 3 team members' laptops + Streamlit Community Cloud"
   },
   {
    "test": "C2",

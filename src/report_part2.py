@@ -602,7 +602,7 @@ def chapter9(doc, f: Facts) -> None:
         "Function-level chunking with a pretrained code model (e.g. CodeBERT-style embeddings) to capture semantics beyond token n-grams.",
         "Human-verified labels for more weakness types (overflow, DoS, front running, timestamp dependence) so they can be learned and evaluated.",
         "Augmenting training with small Solidity 0.4-style snippets to reduce the domain gap to teaching examples.",
-        "Batch scanning connected to a review queue for auditors, and a public deployment on Streamlit Community Cloud.",
+        "Batch scanning connected to a review queue for auditors, and automated retraining pipelines.",
     ])
     doc.h("Team contributions", 2)
     doc.table(pd.DataFrame([

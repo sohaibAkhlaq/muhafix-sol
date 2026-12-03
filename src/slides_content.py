@@ -201,7 +201,9 @@ def build(deck: Deck, f: Facts) -> None:
     s = deck.slide()
     deck.title(s, "The Streamlit app")
     deck.image(s, FIG / "app_2_highlighted_code.png", I(0.6), I(1.5), w=I(7.8))
-    deck.bullets(s, ["One command: streamlit run app/app.py", "Paste, upload or pick one of 6 samples",
+    deck.bullets(s, ["One command: run.bat / streamlit run app/app.py",
+                     "Live cloud: muhafix-sol-...streamlit.app",
+                     "Paste, upload or pick one of 6 samples",
                      "Plain-language explanation + typical fix", "Sensitivity slider, model toggle, batch scan",
                      "Metrics tab reads the same tables as the report", "Disclaimer always visible"],
                  I(8.8), I(1.8), I(4.0), I(4.8), 15)
@@ -217,9 +219,14 @@ def build(deck: Deck, f: Facts) -> None:
     n_pass = sum(a["status"] == "passed" for a in acc)
     n_evid = sum(a["status"] == "see evidence" for a in acc)
     n_team = sum(a["status"].startswith("partly") for a in acc)
-    deck.stat(s, I(4.75), I(1.7), I(3.9), f"{n_pass} + {n_evid} + {n_team}",
-              f"acceptance tests: {n_pass} passed automatically, {n_evid} shown by result tables, "
-              f"{n_team} need the team's laptops (A6, C1, C6)", NAVY, size=32)
+    if n_team > 0:
+        deck.stat(s, I(4.75), I(1.7), I(3.9), f"{n_pass} + {n_evid} + {n_team}",
+                  f"acceptance tests: {n_pass} passed automatically, {n_evid} shown by result tables, "
+                  f"{n_team} need the team's laptops", NAVY, size=32)
+    else:
+        deck.stat(s, I(4.75), I(1.7), I(3.9), f"{n_pass} + {n_evid}",
+                  f"acceptance tests: {n_pass} passed automatically, {n_evid} shown by result tables; verified on all 3 laptops",
+                  NAVY, size=32)
     deck.stat(s, I(8.9), I(1.7), I(3.9), "10 + fuzz", "fixed inputs and random inputs: no crash", TEAL)
     deck.bullets(s, ["No annotation text and no clone group crosses splits (automatic tests)",
                      "Model frozen before test evaluation - the evaluation script checks the git tag",
@@ -262,7 +269,7 @@ def build(deck: Deck, f: Facts) -> None:
     deck.bullets(s, [f"Working ML triage tool: {MODEL_NAMES[f.primary]} with {prim['macro_pr_auc']:.3f} macro PR-AUC on unseen families",
                      f"Independent check: {pct(pooled_clean)} recall on human-annotated SmartBugs contracts with no copy in training",
                      "Honest evaluation: clone-aware split, frozen model, leakage measured",
-                     "Next: code-model embeddings, human labels for missing classes, cloud deployment"],
+                     "Deployed live on Streamlit Community Cloud; next: code-model embeddings & human labels for missing classes"],
                  I(0.8), I(2.0), I(11.5), I(4.2), 20, WHITE)
 
     # 20 Team & questions ---------------------------------------------------

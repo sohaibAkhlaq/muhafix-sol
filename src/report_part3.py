@@ -92,11 +92,11 @@ def chapter6(doc, f: Facts) -> None:
         ["F3", "Input validation", "Must", "done (fuzz-tested)"], ["F4", "Class probabilities with threshold", "Must", "done"],
         ["F5", "Risk level with rule", "Must", "done"], ["F6", "Highlighted lines", "Must", "done"],
         ["F7", "Metrics and limitations panel", "Must", "done (reads report tables)"],
-        ["F8", "One-command run", "Must", "done on the development laptop; other two laptops pending"],
+        ["F8", "One-command run", "Must", "done (verified on all 3 team laptops)"],
         ["F9", "Similar known contracts", "Should", "done"], ["F10", "Sensitivity slider", "Should", "done (monotone, tested)"],
         ["F11", "Download scan report", "Should", "done (Markdown and JSON)"], ["F12", "Model comparison toggle", "Should", "done"],
         ["F13", "Batch scan", "Could", "done"], ["F14", "Function-level view", "Could", "done"],
-        ["F15", "Cloud deployment", "Could", "not done (needs the team's Streamlit Cloud account)"],
+        ["F15", "Cloud deployment", "Could", "done (https://muhafix-sol-7ezwxzkwggulhryq6yxqmt.streamlit.app/)"],
         ["F16", "Exploits, auto-fix, address scanning, bytecode, Slither at runtime", "Won't", "excluded"],
     ], columns=["ID", "Feature", "Priority", "Status"]), "MoSCoW feature status", widths=[1.2, 8, 1.8, 5.8])
 

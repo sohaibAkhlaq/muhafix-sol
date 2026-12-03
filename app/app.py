@@ -1,369 +1,668 @@
-"""
-Muhafiz.sol - Streamlit application (blueprint 9, P3.1/P3.3/P3.4).
+"""Muhafiz.sol - Streamlit security operations console for Solidity triage.
 
+Run locally:
     streamlit run app/app.py
 
-Flow: paste or upload a Solidity contract (or pick a sample) -> Scan ->
-risk badge, per-type probabilities with alert levels, highlighted lines,
-similar known contracts and a downloadable report. A second tab shows how good
-the model is (numbers read from reports/tables, the same files used in the
-report), a third tab scans several files at once.
-
-Presentation only lives here and in app/components.py; the model, the predictor and the explanation code are
-in src/ and are not changed by the interface.
+Presentation and UI orchestration live here, in ``app/components.py``, and in
+``app/styles.py``. Inference, feature extraction, and explanation modules in
+``src/`` remain untouched.
 """
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
+from typing import Dict, Optional
 
 import pandas as pd
 import streamlit as st
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from app import components as ui  # noqa: E402
-from src.predict import InputError, MockPredictor  # noqa: E402
+from src.predict import MAX_INPUT_CHARS, InputError, MockPredictor  # noqa: E402
 
-SAMPLES = ROOT / "app" / "sample_contracts"
-SAMPLE_LABELS = {
-    "01_clean_token.sol": "A carefully written token (should look clean)",
-    "02_reentrancy_bank.sol": "Bank with the refund-order mistake (reentrancy)",
-    "03_unchecked_send.sol": "Refunds that ignore failed payments (unchecked calls)",
-    "04_weak_randomness_lottery.sol": "Lottery using block data as randomness",
-    "05_tricky_safe_with_keywords.sol": "Tricky: safe vault that uses 'call' correctly",
-    "06_tricky_renamed_reentrancy.sol": "Tricky: reentrancy hidden behind odd names",
+SAMPLES_DIR = ROOT / "app" / "sample_contracts"
+FAVICON_PATH = ROOT / "app" / "static" / "favicon.png"
+SAMPLE_TITLES = {item["file"]: f"{item['title']} - {item['expected_label']}" for item in ui.SAMPLE_CATALOG}
+MODEL_LABELS = {
+    "mlp": "Neural Network (MLP)",
+    "logreg": "Logistic Regression",
+    "forest": "Random Forest",
+    "knn": "Nearest Neighbours",
+    "tree": "Decision Tree",
+    "mock": "Mock Predictor",
 }
-MAX_UPLOAD_MB = ui.MAX_UPLOAD_MB
 
-st.set_page_config(page_title="Muhafiz.sol - smart contract checker", page_icon=":material/shield:", layout="wide")
-st.html(ui.style_block())
+st.set_page_config(
+    page_title="Muhafiz.sol | Smart Contract Triage",
+    page_icon=str(FAVICON_PATH) if FAVICON_PATH.exists() else ":material/shield:",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+st.markdown(ui.get_css(), unsafe_allow_html=True)
 
 
-@st.cache_resource(show_spinner="Loading the trained model (first time only).")
+@st.cache_resource(show_spinner="Loading frozen model-v1 artefacts...")
 def get_predictor():
-    """Real predictor unless MUHAFIZ_MOCK=1 or the model files are missing."""
+    """Return cached Predictor instance (or MockPredictor when models are absent)."""
     if os.environ.get("MUHAFIZ_MOCK") == "1":
-        return MockPredictor(), "mock (MUHAFIZ_MOCK=1)"
+        return MockPredictor(), "Mock mode (MUHAFIZ_MOCK=1)"
     try:
         from src.predict import Predictor
 
         return Predictor(), None
     except FileNotFoundError as exc:
-        return MockPredictor(), f"model files not found ({exc.filename}); showing a mock"
+        return MockPredictor(), f"Model files missing ({exc.filename}); running mock mode"
 
 
-def run_scan(source: str, name: str, model: str, scale: float):
-    predictor, _ = get_predictor()
-    result = predictor.predict(source, model=model, threshold_scale=scale)
-    explanation, similar = {"lines": {}, "functions": {}}, []
-    if not isinstance(predictor, MockPredictor):
-        from src.explain import explain_all
-
-        explanation = explain_all(source, predictor, model=model)
-        similar = predictor.similar(source, k=3)
-    st.session_state["scan"] = {"source": source, "name": name, "result": result,
-                                "explanation": explanation, "similar": similar}
-
-
-def read_upload(upload) -> str:
-    try:
-        return ui.read_upload(upload, MAX_UPLOAD_MB)
-    except ui.UploadTooLarge as exc:
-        raise InputError(str(exc)) from exc
+@st.cache_data
+def load_model_metadata() -> Dict[str, str]:
+    """Read model version and dataset metadata from frozen JSON and config.yaml."""
+    version = "v1.0.0"
+    tag = "model-v1"
+    cfg_path = ROOT / "config.yaml"
+    if cfg_path.exists():
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        version = str(cfg.get("project", {}).get("version", version))
+    lm_path = ROOT / "models" / "label_map.json"
+    if lm_path.exists():
+        lm = json.loads(lm_path.read_text(encoding="utf-8"))
+        version = str(lm.get("version", version))
+    return {"version": version, "tag": tag}
 
 
-def _use_text():
+@st.cache_data
+def load_eval_table(filename: str) -> Optional[pd.DataFrame]:
+    """Load a cached CSV summary table from reports/tables/ if present."""
+    p = ROOT / "reports" / "tables" / filename
+    return pd.read_csv(p) if p.exists() else None
+
+
+@st.cache_data
+def load_sample_source(filename: str) -> str:
+    """Read a curated Solidity sample file from app/sample_contracts/."""
+    return (SAMPLES_DIR / filename).read_text(encoding="utf-8")
+
+
+@st.cache_data
+def load_model_card_text() -> str:
+    """Read docs/model_card.md if available."""
+    p = ROOT / "docs" / "model_card.md"
+    return p.read_text(encoding="utf-8") if p.exists() else "Model card not generated yet."
+
+
+def _select_sample(filename: str, sync_sidebar: bool = True) -> None:
+    """Load a sample contract cleanly into session state."""
+    st.session_state["code"] = load_sample_source(filename)
+    st.session_state["loaded_sample"] = filename
+    if sync_sidebar:
+        st.session_state["sidebar_sample"] = filename
+    st.session_state["source_name"] = filename
     st.session_state["input_source"] = "text"
+    st.session_state.pop("last_error", None)
 
 
-def _use_upload():
+def _use_text() -> None:
+    st.session_state["input_source"] = "text"
+    if not st.session_state.get("source_name"):
+        st.session_state["source_name"] = "pasted-contract.sol"
+
+
+def _use_upload() -> None:
     st.session_state["input_source"] = "upload"
 
 
-def _toast_export(kind: str):
-    st.toast(f"{kind} downloaded.", icon=":material/download:")
+def _toast_export(kind: str) -> None:
+    st.toast(f"{kind} downloaded.")
+
+
+def run_staged_scan(source: str, name: str, model_key: str, scale: float) -> None:
+    """Execute the real 5-step prediction, explanation, and retrieval pipeline inside st.status."""
+    pred, _ = get_predictor()
+    with st.status("Running vulnerability triage pipeline...", expanded=True) as status:
+        status.write("1/5 Parsing source & validating Solidity constraints...")
+        pred.prepare(source)
+
+        status.write("2/5 Extracting TF-IDF 1-3-grams & scoring 7 weakness families...")
+        result = pred.predict(source, model=model_key, threshold_scale=scale)
+
+        status.write("3/5 Evaluating per-class F2 thresholds & severity tier...")
+        n_flagged = sum(1 for v in result["flags"].values() if v)
+        tier = ui.display_risk_tier(result)
+
+        explanation, similar = {"lines": {}, "functions": {}}, []
+        if not isinstance(pred, MockPredictor):
+            from src.explain import explain_all
+
+            status.write("4/5 Locating high-impact lines via two-stage occlusion...")
+            explanation = explain_all(source, pred, model=model_key)
+
+            status.write("5/5 Retrieving nearest Ethereum training contracts...")
+            similar = pred.similar(source, k=3)
+        else:
+            status.write("4/5 Skipping occlusion & retrieval (mock mode active)...")
+            status.write("5/5 Pipeline complete.")
+
+        status.update(
+            label=f"Scan complete: {tier.upper()} ({n_flagged} flagged, {result['latency_ms']:.0f} ms)",
+            state="complete",
+            expanded=False,
+        )
+
+    st.session_state["scan"] = {
+        "source": source,
+        "name": name,
+        "result": result,
+        "explanation": explanation,
+        "similar": similar,
+    }
+    st.session_state.pop("last_error", None)
+
+
+def render_probability_chart(result: Dict, light_mode: bool) -> None:
+    """Render interactive Plotly chart when installed, otherwise transparent Altair chart."""
+    if importlib.util.find_spec("plotly") is not None:
+        fig = ui.build_plotly_probability_chart(result, light_mode=light_mode)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    else:
+        chart = ui.build_altair_probability_chart(result, light_mode=light_mode)
+        st.altair_chart(chart, width="stretch")
 
 
 # --------------------------------------------------------------------------- #
-# Sidebar
+# Bootstrap predictor & deep-link support (?sample=...&scan=1)
 # --------------------------------------------------------------------------- #
 predictor, mock_reason = get_predictor()
+meta = load_model_metadata()
 
-# Deep links for the demo: ?sample=02_reentrancy_bank.sol&scan=1 loads (and scans) a sample.
 qp = st.query_params
 link_sample = qp.get("sample")
 if link_sample and not link_sample.endswith(".sol"):
-    link_sample += ".sol"  # ?sample=02_reentrancy_bank works as well as ?sample=02_reentrancy_bank.sol
-if link_sample in SAMPLE_LABELS and st.session_state.get("deep_link_done") != link_sample:
+    link_sample += ".sol"
+pending_auto_scan = False
+if link_sample in SAMPLE_TITLES and st.session_state.get("deep_link_done") != link_sample:
     st.session_state["deep_link_done"] = link_sample
-    st.session_state["code"] = (SAMPLES / link_sample).read_text(encoding="utf-8")
-    st.session_state["source_name"] = link_sample
-    st.session_state["loaded_sample"] = link_sample
-    st.session_state["input_source"] = "text"
-    if qp.get("scan") == "1":
-        try:
-            run_scan(st.session_state["code"], link_sample, predictor.default_model, 1.0)
-        except InputError:
-            pass
+    _select_sample(link_sample)
+    pending_auto_scan = qp.get("scan") == "1"
 
+# --------------------------------------------------------------------------- #
+# Sidebar: Load a contract | About the model | How to read results
+# --------------------------------------------------------------------------- #
 with st.sidebar:
-    st.markdown("### :material/shield: Muhafiz.sol")
-    st.caption("Muhafiz means guardian in Urdu. This tool reads a smart contract and points out "
-               "weaknesses it has learned to recognise.")
-    sample = st.selectbox("Try a sample contract", ["(none)"] + list(SAMPLE_LABELS),
-                          format_func=lambda k: SAMPLE_LABELS.get(k, "Choose a sample"))
-    if sample != "(none)" and st.session_state.get("loaded_sample") != sample:
-        st.session_state["code"] = (SAMPLES / sample).read_text(encoding="utf-8")
-        st.session_state["loaded_sample"] = sample
-        st.session_state["source_name"] = sample
-        st.session_state["input_source"] = "text"
-    model_names = {"mlp": "Neural network (MLP)", "logreg": "Logistic regression", "forest": "Random forest",
-                   "knn": "Nearest neighbours", "tree": "Decision tree", "mock": "Mock"}
-    model = st.radio("Model", predictor.available_models, index=predictor.available_models.index(
-        predictor.default_model), format_func=lambda m: model_names.get(m, m) +
-        (" (recommended)" if m == predictor.default_model else ""))
-    scale = st.slider("Sensitivity", 0.5, 1.5, 1.0, 0.05,
-                      help="Moves every alert level. Left = flag more (fewer misses, more false alarms). "
-                           "Right = flag less.", format="%.2fx")
-    st.caption("Lower values raise more alerts; higher values are stricter. 1.00x uses the alert levels "
-               "chosen on validation data.")
-    with st.expander("How to read the result", icon=":material/help:"):
-        st.markdown("1. **Risk badge**: low, medium or high, using the rule shown under it.\n"
-                    "2. **Bars**: one per weakness type. If a bar crosses the dark tick, it is flagged.\n"
-                    "3. **Highlighted lines**: the lines whose removal lowers the score the most.\n"
-                    "4. **Similar contracts**: real Ethereum contracts the model learned from.")
-    with st.expander("Model card", icon=":material/description:"):
-        card = ROOT / "docs" / "model_card.md"
-        st.markdown(card.read_text(encoding="utf-8") if card.exists() else "Model card not generated yet.")
-    if mock_reason:
-        st.warning(f"Demo mode: {mock_reason}", icon=":material/warning:")
+    st.markdown("### Load a contract")
+    sample_options = ["(none)"] + [s["file"] for s in ui.SAMPLE_CATALOG]
+    sample_choice = st.selectbox(
+        "Curated benchmark sample",
+        sample_options,
+        key="sidebar_sample",
+        format_func=lambda k: SAMPLE_TITLES.get(k, "Choose a sample..."),
+        help="Populates the code editor below with a known benchmark Solidity contract.",
+    )
+    if sample_choice != "(none)" and st.session_state.get("loaded_sample") != sample_choice:
+        _select_sample(sample_choice, sync_sidebar=False)
 
-st.markdown("# Muhafiz.sol smart contract weakness checker")
-st.html('<p class="mz-lead">Paste a Solidity smart contract and select <b>Scan</b> to see which kinds of security '
-        'weakness it may contain and where. Results appear in a few seconds.</p>')
+    st.caption("Or paste Solidity directly in the editor or drop a `.sol` file up to 2 MB.")
+
+    st.divider()
+    st.markdown("### Inference controls")
+    model = st.radio(
+        "Model family",
+        predictor.available_models,
+        index=predictor.available_models.index(predictor.default_model),
+        format_func=lambda m: MODEL_LABELS.get(m, m) + (" (primary)" if m == predictor.default_model else ""),
+    )
+    scale = st.slider(
+        "Decision threshold sensitivity",
+        0.50,
+        1.50,
+        1.00,
+        0.05,
+        format="%.2fx",
+        help="Scales validation F2 thresholds. <1.00x flags more aggressively; >1.00x is stricter.",
+    )
+    theme_choice = st.selectbox(
+        "Surface theme",
+        ["Dark console (default)", "Light audit", "Follow OS preference"],
+        index=0,
+        help="Dark console is the primary security theme; Light audit or Follow OS ensure legibility in any environment.",
+    )
+    theme_class = (
+        "muhafiz-theme-light"
+        if theme_choice == "Light audit"
+        else ("muhafiz-theme-auto" if theme_choice == "Follow OS preference" else "muhafiz-theme-dark")
+    )
+    light_mode = theme_choice == "Light audit"
+    st.markdown(f'<span class="{theme_class}" aria-hidden="true"></span>', unsafe_allow_html=True)
+
+    st.divider()
+    st.markdown("### How to read results")
+    st.markdown(ui.sidebar_legend_html(), unsafe_allow_html=True)
+    st.caption("Bars show predicted score; dashed lines mark each family's alert threshold.")
+
+    st.divider()
+    st.markdown("### About the model")
+    st.caption(
+        f"**{meta['tag']} (`{meta['version']}`)** trained on **45,540** train / **9,759** val / "
+        f"**9,759** test unique Slither contracts split by MinHash-LSH clone clusters (0.0% leakage)."
+    )
+    st.warning(ui.DISCLAIMER)
+    with st.expander("Full model card & limitations"):
+        st.markdown(load_model_card_text())
+    if mock_reason:
+        st.warning(f"Fallback active: {mock_reason}")
+
+# --------------------------------------------------------------------------- #
+# Custom security console hero header
+# --------------------------------------------------------------------------- #
+runtime_pill = "Mock mode" if mock_reason else "Frozen weights ready"
+st.markdown(
+    ui.hero_header(
+        model_version=f"{meta['tag']} v{meta['version']}",
+        active_model=MODEL_LABELS.get(model, model),
+        runtime_status=runtime_pill,
+    ),
+    unsafe_allow_html=True,
+)
+
+if pending_auto_scan:
+    try:
+        run_staged_scan(st.session_state["code"], link_sample, predictor.default_model, 1.0)
+    except InputError:
+        pass
 
 tab_scan, tab_metrics, tab_batch, tab_about = st.tabs(
-    [":material/search: Scan a contract", ":material/monitoring: How good is the model?",
-     ":material/folder_open: Scan many files", ":material/info: About and limits"])
+    ["Scan a contract", "Model benchmarks", "Batch scan", "About & limits"]
+)
 
 # --------------------------------------------------------------------------- #
-# Scan tab
+# Tab 1: Single-contract scanner & results dashboard
 # --------------------------------------------------------------------------- #
 with tab_scan:
-    with st.container(border=True, key="card_input"):
-        left, right = st.columns([3, 2], gap="medium")
-        with left:
-            st.text_area("Solidity source code", key="code", height=260, on_change=_use_text,
-                         placeholder="pragma solidity ^0.8.0;\ncontract MyContract { ... }")
-        with right:
-            upload = st.file_uploader(":material/upload_file: Or upload a .sol file", type=["sol", "txt"],
-                                      on_change=_use_upload,
-                                      help=f"Up to {MAX_UPLOAD_MB} MB. A single flattened file works best.")
+    with st.container(border=True, key="muhafiz_card_input"):
+        st.markdown(
+            '<div class="muhafiz-section-head">'
+            '<span class="muhafiz-section-title">Contract Source Input</span>'
+            '<span class="muhafiz-chip">Solidity 0.4 - 0.8 &middot; Single flattened file recommended</span>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        col_editor, col_upload = st.columns([3, 2], gap="medium")
+        with col_editor:
+            code_val = st.text_area(
+                "Solidity source code",
+                key="code",
+                height=260,
+                on_change=_use_text,
+                placeholder="pragma solidity ^0.8.20;\ncontract Vault {\n    ...\n}",
+            )
+            active_mode = st.session_state.get("input_source", "text")
+            active_name = st.session_state.get("source_name") or "pasted-contract.sol"
+            st.markdown(
+                ui.editor_meta_bar(code_val, active_name, active_mode, MAX_INPUT_CHARS),
+                unsafe_allow_html=True,
+            )
+            with st.expander("Line-numbered syntax preview"):
+                st.markdown(ui.editor_gutter_preview(code_val), unsafe_allow_html=True)
+
+        with col_upload:
+            upload = st.file_uploader(
+                "Upload `.sol` or `.txt` file",
+                type=["sol", "txt"],
+                on_change=_use_upload,
+                help=f"Maximum size {ui.MAX_UPLOAD_MB} MB. Only UTF-8 source text is parsed.",
+            )
             use_upload = upload is not None and st.session_state.get("input_source", "upload") == "upload"
             if upload is not None:
-                st.caption(f"Scan will use the uploaded file **{upload.name}**." if use_upload else
-                           "Scan will use the code in the text box (chosen after the upload).")
-            scan = st.button("Scan", type="primary", icon=":material/play_arrow:", width="stretch")
-    just_scanned = False
-    if scan:
+                size_kb = len(upload.getvalue()) / 1024.0
+                if len(upload.getvalue()) > ui.MAX_UPLOAD_MB * 1024 * 1024:
+                    st.error(f"{upload.name} ({size_kb/1024:.2f} MB) exceeds the {ui.MAX_UPLOAD_MB} MB limit.")
+                elif use_upload:
+                    st.info(f"Active input: uploaded file `{upload.name}` ({size_kb:.1f} KB).")
+                else:
+                    st.caption("Editor buffer was modified after upload; Analyse will scan editor text.")
+
+            has_input = bool((upload is not None and use_upload) or (code_val and code_val.strip()))
+            # IMPORTANT: Keep Analyse as the very first st.button on the page (at.button[0]) for tests/test_integration.py
+            analyse_clicked = st.button(
+                "Analyse contract",
+                type="primary",
+                disabled=not has_input,
+                width="stretch",
+            )
+            if not has_input:
+                st.caption("Hint: paste Solidity code, upload a `.sol` file, or pick a sample card below to enable Analyse.")
+
+    if analyse_clicked:
         try:
-            if use_upload:
-                source, name = read_upload(upload), upload.name
+            if use_upload and upload is not None:
+                source_text = ui.read_upload(upload, ui.MAX_UPLOAD_MB)
+                source_name = upload.name
             else:
-                source = st.session_state.get("code", "")
-                name = st.session_state.get("source_name", "pasted-contract.sol")
-            with st.spinner("Running the model on your input."):
-                run_scan(source, name, model, scale)
-            just_scanned = True
-        except InputError as exc:
+                source_text = st.session_state.get("code", "")
+                source_name = st.session_state.get("source_name") or "pasted-contract.sol"
+            run_staged_scan(source_text, source_name, model, scale)
+        except (InputError, ui.UploadTooLarge) as exc:
             st.session_state.pop("scan", None)
-            st.error(f"{exc} Change the input and select Scan again.", icon=":material/error:")
+            st.session_state["last_error"] = str(exc)
+
+    if st.session_state.get("last_error"):
+        st.markdown(
+            ui.error_state(
+                "Unable to analyse input",
+                st.session_state["last_error"],
+                "Provide at least 5 valid Solidity tokens (not comments alone), or load a sample contract below.",
+            ),
+            unsafe_allow_html=True,
+        )
+        st.button(
+            "Load working reentrancy sample",
+            type="secondary",
+            key="recover_sample_btn",
+            on_click=_select_sample,
+            args=("02_reentrancy_bank.sol",),
+        )
+
+    # Interactive selectable sample contract cards (placed AFTER Analyse button)
+    with st.expander("Quick-load benchmark sample contracts (6 curated examples)", expanded="scan" not in st.session_state):
+        current_sample = st.session_state.get("loaded_sample", "")
+        for row_start in range(0, len(ui.SAMPLE_CATALOG), 3):
+            cols = st.columns(3, gap="small")
+            for col, item in zip(cols, ui.SAMPLE_CATALOG[row_start : row_start + 3]):
+                with col:
+                    is_active = current_sample == item["file"]
+                    st.markdown(ui.sample_card_html(item, active=is_active), unsafe_allow_html=True)
+                    st.button(
+                        "Loaded" if is_active else f"Load {item['title'].split()[0]}",
+                        key=f"pick_{item['file']}",
+                        width="stretch",
+                        on_click=_select_sample,
+                        args=(item["file"],),
+                    )
 
     scan_state = st.session_state.get("scan")
     if scan_state:
         res = scan_state["result"]
-        n_flag = sum(1 for v in res["flags"].values() if v)
-        if just_scanned:
-            st.html(ui.status_line(f"Scan complete: {len(res['probabilities'])} weakness types scored for "
-                                   f"{scan_state['name']}, {n_flag} flagged."))
-        for w in res["warnings"]:
-            st.warning(w, icon=":material/warning:")
+        probs = res["probabilities"]
+        thr = res["thresholds"]
+        flags = res["flags"]
+        n_flag = sum(1 for v in flags.values() if v)
+        tier = ui.display_risk_tier(res)
+        peak_cls = max(probs, key=probs.get)
+        peak_prob = probs[peak_cls]
 
-        # summary first: risk level and per-type bars
-        with st.container(border=True, key="card_result_summary"):
-            st.markdown(f"### Result for `{scan_state['name']}`")
-            b1, b2 = st.columns([2, 3], gap="large")
-            with b1:
-                st.html(ui.risk_badge(res["risk_level"]))
-                st.caption("Rule: **low** if no type reaches its alert level; **medium** if at least one does; "
-                           "**high** if one is far past it (alert level + 25% of the remaining distance to 100%).")
-                st.caption(f"Scored in {res['latency_ms']:.0f} ms with the "
-                           f"{model_names.get(res['model'], res['model'])}.")
-            with b2:
-                st.html(ui.probability_bars(res))
+        st.markdown(
+            ui.status_line(
+                f"Scanned {scan_state['name']}: {len(probs)} families evaluated, {n_flag} crossed alert threshold."
+            ),
+            unsafe_allow_html=True,
+        )
+        for warning_msg in res.get("warnings", []):
+            st.warning(warning_msg)
 
-        # details second: where in the code
-        flagged = [c for c, f in res["flags"].items() if f]
-        order = flagged + [c for c in sorted(res["probabilities"], key=lambda k: -res["probabilities"][k])
-                           if c not in flagged]
-        with st.container(border=True, key="card_result_where"):
-            st.markdown("### Where in the code?")
-            chosen = st.selectbox("Explain this weakness type", order, format_func=lambda c: (
-                ui.class_title(c) + (" (flagged)" if res["flags"][c] else "")))
+        # Summary KPI row: Large Risk Badge | Radial Gauge | Flagged Counter
+        with st.container(border=True, key="muhafiz_card_summary"):
+            st.markdown(f"#### Assessment summary &mdash; `{scan_state['name']}`")
+            k1, k2, k3 = st.columns([2.2, 1, 1], gap="medium")
+            with k1:
+                st.markdown(ui.risk_badge(tier), unsafe_allow_html=True)
+            with k2:
+                st.markdown(
+                    ui.radial_gauge_svg(peak_prob, tier, f"Peak: {ui.class_title(peak_cls)}"),
+                    unsafe_allow_html=True,
+                )
+            with k3:
+                st.markdown(
+                    ui.kpi_flagged_box(n_flag, len(probs), res["latency_ms"], MODEL_LABELS.get(res["model"], res["model"])),
+                    unsafe_allow_html=True,
+                )
+
+        # Weakness families breakdown: interactive chart + sorted cards + technical definitions
+        with st.container(border=True, key="muhafiz_card_families"):
+            st.markdown("#### Weakness family probabilities vs alert thresholds")
+            st.caption(
+                "Probabilities are raw F2 triage scores for MLP (class-averaged validation ECE 0.0475) "
+                "and Platt-calibrated probabilities for Logistic Regression."
+            )
+            ch_col, card_col = st.columns([1.05, 1.15], gap="large")
+            with ch_col:
+                render_probability_chart(res, light_mode=light_mode)
+            with card_col:
+                per_class_df = load_eval_table("e1_per_class_mlp.csv")
+                pr_lookup = {}
+                if per_class_df is not None and "class" in per_class_df.columns:
+                    pr_lookup = {
+                        row["class"]: f"PR-AUC {row['pr_auc']:.2f}"
+                        for _, row in per_class_df.iterrows()
+                    }
+                sorted_classes = sorted(probs, key=lambda c: -probs[c])
+                cards_html = "".join(
+                    ui.weakness_family_card_html(
+                        c, probs[c], thr[c], flags[c], band_text=pr_lookup.get(c, "")
+                    )
+                    for c in sorted_classes
+                )
+                st.markdown(cards_html, unsafe_allow_html=True)
+
+            with st.expander("Technical Slither definitions & test-split benchmarks"):
+                tech_rows = []
+                for c in sorted_classes:
+                    ci = ui.CLASS_INFO.get(c, {})
+                    tech_rows.append(
+                        {
+                            "Family": ui.class_title(c),
+                            "Score": f"{probs[c]:.1%}",
+                            "Threshold": f"{thr[c]:.1%}",
+                            "Technical definition": ci.get("tech", ""),
+                            "Recommended fix": ci.get("fix", ""),
+                        }
+                    )
+                st.dataframe(pd.DataFrame(tech_rows), hide_index=True, width="stretch")
+
+        # Line-level explanation highlighting & syntax-highlighted source viewer
+        with st.container(border=True, key="muhafiz_card_where"):
+            st.markdown("#### Line-level occlusion explanation")
+            flagged_classes = [c for c, fl in flags.items() if fl]
+            order = flagged_classes + [c for c in sorted(probs, key=lambda k: -probs[k]) if c not in flagged_classes]
+            chosen = st.selectbox(
+                "Inspect responsible lines for family",
+                order,
+                format_func=lambda c: ui.class_title(c) + (" (FLAGGED)" if flags[c] else ""),
+            )
             info = ui.CLASS_INFO.get(chosen, {})
             if info:
-                st.info(f"**{info['title']}**: {info['plain']}\n\n*Typical fix:* {info['fix']}",
-                        icon=":material/info:")
-            items = [it for it in scan_state["explanation"].get("lines", {}).get(chosen, [])
-                     if it["score"] >= ui.MIN_SHOWN_DROP]
+                st.info(
+                    f"**{info['title']}**: {info['plain']}\n\n"
+                    f"*Technical scope:* {info.get('tech', '')}\n\n"
+                    f"*Remediation:* {info['fix']}"
+                )
+            items = [
+                it
+                for it in scan_state["explanation"].get("lines", {}).get(chosen, [])
+                if it["score"] >= ui.MIN_SHOWN_DROP
+            ]
             if items:
-                st.caption("Highlighted lines push this score up the most: removing a line lowers the "
-                           "probability by the amount shown.")
-                st.dataframe(pd.DataFrame([{"rank": i + 1, "line": it["line"], "in function": it["function"] or "-",
-                                            "score drop": round(it["score"], 3), "code": it["text"]}
-                                           for i, it in enumerate(items)]),
-                             hide_index=True, width="stretch")
+                st.dataframe(
+                    pd.DataFrame(
+                        [
+                            {
+                                "Rank": idx + 1,
+                                "Line": it["line"],
+                                "Scope": it["function"] or "top-level",
+                                "Score drop": round(it["score"], 3),
+                                "Source line": it["text"].strip(),
+                            }
+                            for idx, it in enumerate(items)
+                        ]
+                    ),
+                    hide_index=True,
+                    width="stretch",
+                )
             else:
-                st.caption("No single line stands out for this type (removing any one line barely changes the "
-                           "score).")
-            st.html(ui.code_viewer(scan_state["source"], {it["line"]: it["score"] for it in items}))
+                st.caption("No single line produced a >= 0.01 probability drop when occluded for this family.")
+
+            st.markdown(
+                ui.code_viewer(
+                    scan_state["source"],
+                    {it["line"]: it["score"] for it in items},
+                    family_name=ui.class_title(chosen),
+                ),
+                unsafe_allow_html=True,
+            )
+
             funcs = scan_state["explanation"].get("functions", {}).get(chosen, [])
             if funcs:
-                with st.expander("Function-level view", icon=":material/data_object:"):
-                    st.dataframe(pd.DataFrame([{"function": f["function"], "kind": f["kind"],
-                                                "lines": f"{f['start_line']}-{f['end_line']}",
-                                                "score drop": round(f["score"], 3)} for f in funcs]),
-                                 hide_index=True, width="stretch")
+                with st.expander("Function-level occlusion impact"):
+                    st.dataframe(
+                        pd.DataFrame(
+                            [
+                                {
+                                    "Function": f["function"],
+                                    "Kind": f["kind"],
+                                    "Lines": f"{f['start_line']}-{f['end_line']}",
+                                    "Score drop": round(f["score"], 3),
+                                }
+                                for f in funcs
+                            ]
+                        ),
+                        hide_index=True,
+                        width="stretch",
+                    )
 
+        # Similar known contracts
         if scan_state["similar"]:
-            with st.container(border=True, key="card_result_similar"):
-                st.markdown("### Similar known contracts")
-                st.caption("Real Ethereum contracts from the training data that look most like yours, with the "
-                           "weakness labels the Slither analyser gave them.")
-                cols = st.columns(len(scan_state["similar"]), gap="medium")
-                for col, s in zip(cols, scan_state["similar"]):
+            with st.container(border=True, key="muhafiz_card_similar"):
+                st.markdown("#### Nearest Ethereum training neighbours")
+                st.caption(
+                    "Retrieved via cosine similarity in 256-D TruncatedSVD TF-IDF space across the deduplicated training pool."
+                )
+                sim_cols = st.columns(len(scan_state["similar"]), gap="medium")
+                for col, sim_item in zip(sim_cols, scan_state["similar"]):
                     with col:
-                        st.markdown(f"#### {s['contract_name']}\n"
-                                    f"Similarity **{s['similarity']:.0%}**  \n"
-                                    f"Labels: {', '.join(ui.class_title(l) for l in s['labels'])}  \n"
-                                    f"[View on Etherscan]({s['etherscan_url']})")
-                        st.code(s["snippet"][:400] or "(no preview)", language="solidity")
+                        st.markdown(ui.similar_card_html(sim_item), unsafe_allow_html=True)
+                        with st.expander("View matched code snippet"):
+                            st.code(sim_item.get("snippet", "")[:600] or "(no preview)", language="solidity")
 
-        with st.container(border=True, key="card_result_download"):
-            st.markdown("### Download the report")
+        # Download report
+        with st.container(border=True, key="muhafiz_card_download"):
+            st.markdown("#### Export triage report")
             d1, d2 = st.columns(2, gap="medium")
-            args = (res, scan_state["explanation"], scan_state["similar"], scan_state["name"])
-            d1.download_button("Download report (Markdown)", ui.report_markdown(*args),
-                               file_name="muhafiz_scan_report.md", icon=":material/download:", width="stretch",
-                               on_click=_toast_export, args=("Markdown report",))
-            d2.download_button("Download report (JSON)", ui.report_json(*args),
-                               file_name="muhafiz_scan_report.json", icon=":material/download:", width="stretch",
-                               on_click=_toast_export, args=("JSON report",))
+            report_args = (res, scan_state["explanation"], scan_state["similar"], scan_state["name"])
+            d1.download_button(
+                "Download Markdown report",
+                ui.report_markdown(*report_args),
+                file_name="muhafiz_scan_report.md",
+                mime="text/markdown",
+                width="stretch",
+                on_click=_toast_export,
+                args=("Markdown report",),
+            )
+            d2.download_button(
+                "Download JSON report",
+                ui.report_json(*report_args),
+                file_name="muhafiz_scan_report.json",
+                mime="application/json",
+                width="stretch",
+                on_click=_toast_export,
+                args=("JSON report",),
+            )
     else:
-        st.html(ui.empty_state("search", "Paste a contract, upload a .sol file or pick a sample in the sidebar, "
-                                         "then select Scan."))
+        st.markdown(ui.onboarding_strip(), unsafe_allow_html=True)
 
 # --------------------------------------------------------------------------- #
-# Metrics tab (F7) - numbers come from the same CSV files as the report
+# Tab 2: Model benchmarks
 # --------------------------------------------------------------------------- #
 with tab_metrics:
-    tables = ROOT / "reports" / "tables"
-    st.markdown("### How good is the model?")
-    st.html('<p class="mz-lead">The test-split numbers come from contracts kept out of training and tuning, with '
-            'near-copies kept apart. They are the same numbers as in the project report.</p>')
-    e1 = tables / "e1_test_summary.csv"
-    if e1.exists():
-        with st.container(border=True, key="card_metrics_e1"):
-            st.markdown("#### Model comparison on the held-out test split")
-            st.caption("Higher is better; PR-AUC and F1 range from 0 to 1.")
-            df = pd.read_csv(e1)
-            st.dataframe(df, hide_index=True, width="stretch")
-    e2 = tables / "e2_leakage.csv"
-    if e2.exists():
-        with st.container(border=True, key="card_metrics_e2"):
-            st.markdown("#### Why careful splitting matters")
-            st.caption("Scores when near-copies of contracts are allowed in both training and test (random split) "
-                       "versus kept apart (cluster split).")
-            st.dataframe(pd.read_csv(e2), hide_index=True, width="stretch")
-    e3 = tables / "e3_smartbugs_recall.csv"
-    if e3.exists():
-        with st.container(border=True, key="card_metrics_e3"):
-            st.markdown("#### Independent check on SmartBugs Curated")
-            st.caption("Contracts annotated by humans; recall is the share of known-vulnerable contracts that were "
-                       "flagged, with a 95% bootstrap interval. 42 of the 143 SmartBugs contracts also occur in the "
-                       "training data, so recall is shown for all contracts and for those with no overlap (the "
-                       "honest number).")
-            st.dataframe(pd.read_csv(e3), hide_index=True, width="stretch")
-    e3b = tables / "e3b_hit_rate.csv"
-    if e3b.exists():
-        with st.container(border=True, key="card_metrics_e3b"):
-            st.markdown("#### Do the highlights point at the right lines?")
-            st.caption("Share of SmartBugs contracts whose annotated vulnerable line is among the top-1 or top-3 "
-                       "highlighted lines.")
-            st.dataframe(pd.read_csv(e3b), hide_index=True, width="stretch")
-    if not e1.exists():
-        st.info("Evaluation tables have not been generated yet (run `python -m src.run_experiments`).",
-                icon=":material/info:")
+    st.markdown("### Held-out & external benchmark results")
+    st.caption("All metrics are loaded directly from `reports/tables/` matching the final project report.")
+    for key_id, title, sub, csv_name in [
+        ("muhafiz_card_e1", "Model family comparison (held-out cluster test split, n = 9,759)", "Higher PR-AUC and F1 are better.", "e1_test_summary.csv"),
+        ("muhafiz_card_e2", "MinHash-LSH cluster split vs random split leakage", "Shows why near-clone grouping is mandatory.", "e2_leakage.csv"),
+        ("muhafiz_card_e3", "Independent benchmark: SmartBugs Curated", "Human-annotated Solidity contracts split by overlap.", "e3_smartbugs_recall.csv"),
+        ("muhafiz_card_e3b", "Line-level occlusion hit rate on SmartBugs", "Fraction of contracts whose vulnerable line falls in Top-1 / Top-3.", "e3b_hit_rate.csv"),
+    ]:
+        df = load_eval_table(csv_name)
+        if df is not None:
+            with st.container(border=True, key=key_id):
+                st.markdown(f"#### {title}")
+                st.caption(sub)
+                st.dataframe(df, hide_index=True, width="stretch")
 
 # --------------------------------------------------------------------------- #
-# Batch tab (F13)
+# Tab 3: Batch scanner
 # --------------------------------------------------------------------------- #
 with tab_batch:
-    st.markdown("### Scan several contracts and rank them by risk")
-    with st.container(border=True, key="card_batch"):
-        files = st.file_uploader(":material/upload_file: Upload .sol files", type=["sol", "txt"],
-                                 accept_multiple_files=True, key="batch")
-        if files and st.button("Scan all", type="primary", icon=":material/play_arrow:"):
+    st.markdown("### Batch contract triage")
+    with st.container(border=True, key="muhafiz_card_batch"):
+        batch_files = st.file_uploader(
+            "Drop multiple `.sol` or `.txt` files to rank by risk",
+            type=["sol", "txt"],
+            accept_multiple_files=True,
+            key="batch_files",
+        )
+        if batch_files and st.button("Scan all contracts", type="primary"):
             rows = []
-            bar = st.progress(0.0, text="Running the model on your files.")
-            for i, f in enumerate(files):
+            progress = st.progress(0.0, text="Scanning batch...")
+            for idx, f in enumerate(batch_files):
                 try:
-                    r = predictor.predict(read_upload(f), model=model, threshold_scale=scale)
+                    r = predictor.predict(ui.read_upload(f, ui.MAX_UPLOAD_MB), model=model, threshold_scale=scale)
+                    tier_b = ui.display_risk_tier(r)
                     top = max(r["probabilities"], key=r["probabilities"].get)
-                    rows.append({"file": f.name, "risk": r["risk_level"], "highest type": ui.class_title(top),
-                                 "probability": round(r["probabilities"][top], 3),
-                                 "flagged types": ", ".join(ui.class_title(c) for c, v in r["flags"].items() if v)
-                                 or "-"})
-                except InputError as exc:
-                    rows.append({"file": f.name, "risk": "error", "highest type": str(exc), "probability": None,
-                                 "flagged types": "-"})
-                bar.progress((i + 1) / len(files), text="Running the model on your files.")
-            order = {"high": 0, "medium": 1, "low": 2, "error": 3}
-            out = pd.DataFrame(rows).sort_values(["risk", "probability"],
-                                                 key=lambda s: s.map(order) if s.name == "risk" else -s.fillna(0))
-            st.html(ui.status_line(f"Scanned {len(rows)} files, ranked from highest to lowest risk."))
-            st.dataframe(out, hide_index=True, width="stretch")
-            st.download_button("Download table (CSV)", out.to_csv(index=False), file_name="muhafiz_batch.csv",
-                               icon=":material/download:", on_click=_toast_export, args=("CSV table",))
-        elif not files:
-            st.html(ui.empty_state("upload_file", "Upload one or more .sol files to rank them by risk."))
+                    rows.append(
+                        {
+                            "File": f.name,
+                            "Tier": tier_b.upper(),
+                            "Top family": ui.class_title(top),
+                            "Peak score": round(r["probabilities"][top], 3),
+                            "Flagged families": ", ".join(ui.class_title(c) for c, v in r["flags"].items() if v) or "-",
+                        }
+                    )
+                except (InputError, ui.UploadTooLarge) as exc:
+                    rows.append({"File": f.name, "Tier": "ERROR", "Top family": str(exc), "Peak score": None, "Flagged families": "-"})
+                progress.progress((idx + 1) / len(batch_files), text=f"Processed {idx + 1}/{len(batch_files)} files")
+            rank_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "ERROR": 4}
+            out_df = pd.DataFrame(rows).sort_values(
+                ["Tier", "Peak score"],
+                key=lambda col: col.map(rank_order) if col.name == "Tier" else -col.fillna(0),
+            )
+            st.markdown(ui.status_line(f"Scanned {len(rows)} file(s), ordered highest to lowest severity."), unsafe_allow_html=True)
+            st.dataframe(out_df, hide_index=True, width="stretch")
+            st.download_button(
+                "Download batch summary (CSV)",
+                out_df.to_csv(index=False),
+                file_name="muhafiz_batch_triage.csv",
+                mime="text/csv",
+                on_click=_toast_export,
+                args=("Batch CSV",),
+            )
+        elif not batch_files:
+            st.markdown(ui.empty_state("code", "Upload two or more Solidity files above to compare and rank them by severity."), unsafe_allow_html=True)
 
 # --------------------------------------------------------------------------- #
+# Tab 4: Scope & honest limitations
+# --------------------------------------------------------------------------- #
 with tab_about:
-    with st.container(border=True, key="card_about"):
+    with st.container(border=True, key="muhafiz_card_about"):
         st.markdown("""
-### What Muhafiz.sol does
-It turns the contract's code into numbers (which words and short word-sequences appear), feeds them to a
-model trained on **tens of thousands of real Ethereum contracts**, and returns a probability for each weakness
-type. It then hides one function or line at a time to see which parts of the code the score depends on.
+### Scope & Engineering Architecture
+Muhafiz.sol converts cleaned Solidity source code into normalized token 1–3-gram TF-IDF vectors (20,000 features) and evaluates a frozen multi-label Neural Network (MLP `20,000 -> 512 -> 128 -> 7`) alongside baseline classifiers. Feature attribution uses model-agnostic two-stage occlusion (function blocks, then individual lines), and similar contract lookup operates in a 256-D TruncatedSVD subspace.
 
-### What it does not do
-- It does not replace a professional audit and never says a contract is "safe".
-- It does not run the code, compile it, or connect to the blockchain.
-- It does not create attacks; it only points at weaknesses.
+### Out of Scope
+- Does **not** compile bytecode, execute transactions, connect to RPC nodes, or generate exploits.
+- Does **not** replace formal static/symbolic verifiers (Slither, Mythril) or professional human audits.
 
-### Known limits
-- The training labels came from an automatic analyser (Slither), not from human experts, so the model
-  mostly learns to imitate that tool, including its mistakes.
-- Some weakness types (integer overflow, denial of service, front running, timestamp tricks) have no
-  matching training label, so the model cannot flag them at all.
-- Old-style (Solidity 0.4) contracts and very small contracts look different from most training data.
-- A low score can still hide a real vulnerability (false negatives).
+### Honest Model Limitations
+- Weak supervision labels come from Slither v0.x detectors, so Slither blind spots propagate to predictions.
+- Integer overflow/underflow, denial of service, front-running, and timestamp dependence lack matching Slither training labels.
+- Short Solidity `0.8` snippets using newer `.call{value: ...}()` syntax can diverge from older `0.4–0.6` training token patterns.
+- A **Low risk** badge only means no class crossed its triage threshold — never proof of contract safety.
 """)
 
 st.divider()
-st.caption(":material/gavel: " + ui.DISCLAIMER)
+st.caption(f"Important triage notice: {ui.DISCLAIMER}")
