@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Muhafiz.sol implementation video: compositor</title>
+<!-- Every frame is a pure function of time: window.render(t) draws frame t.
+     Colours and fonts mirror app/styles.py (dark theme). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=block" rel="stylesheet">
+<style>
+:root {
+  --bg:#0B0F14; --bg2:#0E141B; --surface:#111821; --surface2:#16202C; --border:#1E2A37; --border2:#2D3E52;
+  --text:#F1F5F9; --text2:#CBD5E1; --muted:#94A3B8; --accent:#38BDF8; --accent-soft:rgba(56,189,248,.12);
+  --low:#22C55E; --low-t:#86EFAC; --low-bg:rgba(34,197,94,.12);
+  --med:#F59E0B; --med-t:#FCD34D; --med-bg:rgba(245,158,11,.12);
+  --crit:#EF4444; --crit-t:#FCA5A5; --crit-bg:rgba(239,68,68,.14);
+  --neutral:#64748B; --thr:#94A3B8;
+  --font:'Inter','Segoe UI',system-ui,sans-serif; --mono:'JetBrains Mono',Consolas,monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:var(--bg); color:var(--text); font-family:var(--font); }
+#stage { position:absolute; inset:0; }
+.layer { position:absolute; inset:0; }
+
+/* top bar: brand + chapter markers + source / disclaimer */
+#top { position:absolute; left:0; right:0; top:0; height:80px; display:flex; align-items:center; gap:24px; padding:0 48px;
+  background:linear-gradient(var(--bg) 70%, rgba(11,15,20,0)); z-index:5; }
+.brand { display:flex; align-items:center; gap:12px; font-weight:700; font-size:26px; }
+.brand .mark { width:40px; height:40px; border-radius:8px; border:1.5px solid var(--accent); background:var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; }
+.chapters { display:flex; gap:8px; margin-left:16px; }
+.chap { font-size:24px; font-weight:600; padding:6px 14px; border-radius:8px; color:var(--muted); border:1px solid transparent; white-space:nowrap; }
+.chap.done { color:var(--text2); }
+.chap.on { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
+#srcbadge { margin-left:auto; font-size:24px; color:var(--muted); font-family:var(--mono); max-width:720px; text-align:right; line-height:1.25; }
+#srcbadge b { color:var(--text2); font-family:var(--font); font-weight:600; }
+.notaudit { margin-left:auto; white-space:nowrap; display:flex; align-items:center; gap:10px; font-size:24px; font-weight:600; color:var(--med-t);
+  border:1.5px solid var(--med); background:var(--med-bg); border-radius:10px; padding:8px 16px; }
+
+/* captions */
+#cap { position:absolute; left:0; right:0; bottom:40px; display:flex; justify-content:center; z-index:6; }
+#cap span { max-width:1560px; text-align:center; font-size:34px; line-height:1.35; font-weight:600; color:#fff;
+  background:rgba(5,8,12,.82); padding:10px 24px; border-radius:10px; }
+
+/* content frame */
+.content { position:absolute; left:120px; right:120px; top:132px; bottom:150px; display:flex; flex-direction:column; justify-content:center; }
+#src { position:absolute; right:48px; top:80px; font-size:24px; color:var(--muted); z-index:5; white-space:nowrap; }
+#src b { color:var(--text2); font-weight:600; }
+.h1 { font-size:64px; font-weight:700; letter-spacing:-.02em; margin:0 0 32px; }
+.h2 { font-size:44px; font-weight:700; letter-spacing:-.01em; margin:0 0 28px; }
+.eyebrow { font-size:24px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin:0 0 12px; }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:28px 32px; }
+.muted { color:var(--muted); }
+.mono { font-family:var(--mono); }
+.chip { display:inline-flex; align-items:center; gap:8px; font-size:24px; font-weight:600; padding:6px 14px; border-radius:8px; border:1.5px solid var(--border2); color:var(--text2); background:var(--surface2); }
+.chip.crit { color:var(--crit-t); border-color:var(--crit); background:var(--crit-bg); }
+.chip.low { color:var(--low-t); border-color:var(--low); background:var(--low-bg); }
+.chip.acc { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
+
+/* code */
+.code { font-family:var(--mono); font-size:22px; line-height:31px; background:#090D12; border:1px solid var(--border); border-radius:14px; padding:14px 0; overflow:hidden; }
+.code .ln { display:flex; white-space:pre; padding-right:24px; border-left:4px solid transparent; }
+.code.wrap .ln > span:last-child { white-space:pre-wrap; padding-left:2ch; text-indent:-2ch; }
+.code .n { width:64px; text-align:right; padding-right:20px; color:#5B6B80; flex:none; }
+.code .hl { background:var(--crit-bg); border-left-color:var(--crit); }
+.code .hla { background:var(--med-bg); border-left-color:var(--med); }
+.code .hlb { background:rgba(56,189,248,.14); border-left-color:var(--accent); }
+.kw { color:#7DD3FC; } .ty { color:#34D399; } .st { color:#FDE68A; } .nu { color:#FDBA74; } .cm { color:#7C8BA1; font-style:italic; }
+
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:32px; }
+.bar-track { position:relative; height:44px; background:var(--surface2); border:1px solid var(--border); border-radius:8px; }
+.bar-fill { position:absolute; left:0; top:0; bottom:0; border-radius:8px; }
+.big { font-family:var(--mono); font-weight:700; }
+.recap { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; }
+.recap > div { width:1400px; }
+.recap .card { padding:56px 72px; border-color:var(--accent); background:linear-gradient(180deg, rgba(56,189,248,.08), var(--surface)); }
+.recap p { font-size:52px; font-weight:700; line-height:1.3; margin:0; text-wrap:balance; }
+.stage-box { flex:1; padding:24px; border-radius:14px; border:2px solid var(--border); background:var(--surface); transition:none; }
+.stage-box h3 { font-size:32px; margin:0 0 10px; }
+.stage-box p { font-size:24px; line-height:1.4; margin:0; color:var(--text2); }
+.stage-box.on { border-color:var(--accent); background:linear-gradient(180deg, rgba(56,189,248,.14), var(--surface)); box-shadow:0 0 0 4px rgba(56,189,248,.12); }
+.arrow { align-self:center; color:var(--border2); font-size:40px; }
+.arrow.on { color:var(--accent); }
+.clipwrap { position:absolute; left:160px; top:96px; width:1600px; height:900px; border-radius:16px; overflow:hidden; border:1px solid var(--border2); background:#000; }
+.clipwrap img { position:absolute; transform-origin:0 0; }
+.tick { position:absolute; top:-8px; bottom:-8px; width:0; border-left:3px dashed var(--thr); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="top">
+    <div class="brand"><div class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/></svg></div>Muhafiz.sol</div>
+    <div class="chapters" id="chapters"></div>
+    <div id="srcbadge"></div>
+  </div>
+  <div id="src"></div>
+  <div class="layer" id="scene"></div>
+  <div id="cap"></div>
+</div>
+<script>
+let TL = null;
+const SVG = {
+  shield:'<path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>',
+  lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+  alert:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  octagon:'<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/>',
+  x:'<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+};
+const icon = (n, s=32, c='currentColor') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SVG[n]||SVG.shield}</svg>`;
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const clamp = (x,a=0,b=1) => Math.max(a, Math.min(b, x));
+const ease = x => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+const fade = (t, t0, d=0.45) => ease((t - t0) / d);
+const rise = (t, t0, d=0.5, px=24) => `opacity:${fade(t,t0,d)};transform:translateY(${(1-fade(t,t0,d))*px}px)`;
+
+function hl(line) {   // tiny Solidity highlighter (escaped)
+  const re = /(\/\/.*$)|("(?:\\.|[^"\\])*")|\b(pragma|solidity|contract|function|public|private|view|payable|returns|return|require|if|else|for|while|constructor|mapping|struct|emit|event|memory|storage|external|internal|delete|bool|new)\b|\b(address|uint256|uint|bytes32|string|msg|block|tx|this|abi|keccak256|blockhash|now)\b|\b(\d+(?:\.\d+)?(?:\s*(?:ether|wei|weeks|days))?)\b/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(line))) {
+    out += esc(line.slice(last, m.index));
+    const cls = m[1] ? 'cm' : m[2] ? 'st' : m[3] ? 'kw' : m[4] ? 'ty' : 'nu';
+    out += `<span class="${cls}">${esc(m[0])}</span>`; last = m.index + m[0].length;
+  }
+  return out + esc(line.slice(last)) || '&nbsp;';
+}
+
+function stepAt(sc, t) {      // index of the sentence currently spoken (or last finished)
+  let k = -1;
+  sc.lines.forEach((ln, i) => { if (t >= ln.start - 0.05) k = i; });
+  return k;
+}
+function mapped(sc, k) { const m = sc.data.step_map; return (m && k >= 0) ? m[Math.min(k, m.length - 1)] : k; }
+function lineT(sc, i) { return sc.lines[Math.min(i, sc.lines.length - 1)].start; }
+
+/* ------------------------------------------------------------- scenes -- */
+const R = {};
+
+R.code_hook = (sc, t) => {
+  const d = sc.data, FIRST = 3;
+  const all = d.code.slice(0, d.code.length - (d.code[d.code.length-1] === '' ? 1 : 0));
+  const code = all.slice(FIRST - 1);
+  const k = stepAt(sc, t);
+  const typeEnd = lineT(sc, 1) + sc.lines[1].dur;
+  const shown = Math.ceil(code.length * clamp((t - sc.start) / (typeEnd - sc.start)));
+  const qStart = lineT(sc, 2), pauseStart = qStart + sc.lines[2].dur + 0.1, revealT = lineT(sc, 3);
+  const showQ = t >= qStart && t < revealT, reveal = t >= revealT;
+  const rows = code.map((ln, i) => i < shown ? `<div class="ln ${reveal && i + FIRST === d.bug_line ? 'hl' : ''}"><span class="n">${i + FIRST}</span><span>${hl(ln)}</span></div>` : '').join('');
+  let countdown = '';
+  if (showQ && t >= pauseStart) {
+    const left = Math.max(1, Math.ceil(5 - (t - pauseStart))), frac = clamp((t - pauseStart) / 5);
+    countdown = `<div style="display:flex;align-items:center;gap:24px;margin-top:28px">
+      <svg width="104" height="104" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#2D3E52" stroke-width="8"/>
+      <circle cx="50" cy="50" r="42" fill="none" stroke="#F59E0B" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(264*(1-frac)).toFixed(1)} 264" transform="rotate(-90 50 50)"/>
+      <text x="50" y="50" text-anchor="middle" dominant-baseline="central" fill="#F1F5F9" font-family="JetBrains Mono" font-size="40" font-weight="700">${left}</text></svg>
+      <span style="font-size:32px;color:var(--text2)">Pause and look</span></div>`;
+  }
+  const side = showQ ? `<div class="card" style="border-color:var(--med);${rise(t, qStart)}">
+      <p class="eyebrow" style="color:var(--med)">Pause and predict</p>
+      <p style="font-size:44px;font-weight:700;line-height:1.25;margin:0">${esc(d.question)}</p>${countdown}</div>`
+    : reveal ? `<div class="card" style="border-color:var(--crit);${rise(t, revealT)}">
+      <p class="eyebrow" style="color:var(--crit-t)">The bug · line ${d.bug_line}</p>
+      <p style="font-size:34px;font-weight:600;line-height:1.35;margin:0 0 24px">${esc(d.reveal)}.</p>
+      ${k >= 4 ? `<div style="${rise(t, lineT(sc,4))}"><span class="chip crit">${icon('octagon',24)}Bad randomness · 100.0% · Flagged</span>
+      <p style="font-size:26px;color:var(--text2);margin:20px 0 0">Model time on this contract: 64.6 ms (warm median)</p></div>` : ''}</div>` : '';
+  const src = k >= 4 ? 'app/sample_contracts/04_weak_randomness_lottery.sol · live app run · reports/tables/e5_latency.csv' : 'app/sample_contracts/04_weak_randomness_lottery.sol (lines 3-25)';
+  return { src, html: `<div class="content" style="flex-direction:row;align-items:center;gap:40px;justify-content:flex-start">
+    <div style="width:1110px;flex:none"><div style="font-size:26px;color:var(--muted);margin-bottom:12px" class="mono">${esc(d.name)}</div>
+    <div class="code wrap" style="font-size:24px;line-height:33px;min-height:${23*33+28}px">${rows}</div></div>
+    <div style="flex:1">${side}</div></div>` };
+};
+
+R.title = (sc, t) => {
+  const d = sc.data;
+  return { src: 'README.md', html: `<div class="content" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
+    <div style="${rise(t, sc.start + 0.1)}"><div style="width:120px;height:120px;margin:0 auto 32px;border-radius:24px;border:3px solid var(--accent);background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center">${icon('shield', 64)}</div></div>
+    <h1 style="font-size:120px;margin:0;letter-spacing:-.03em;${rise(t, sc.start + 0.25)}">${esc(d.title)}</h1>
+    <p style="font-size:44px;color:var(--text2);margin:16px 0 8px;${rise(t, sc.start + 0.45)}">${esc(d.sub)}</p>
+    <p style="font-size:28px;color:var(--muted);margin:0 0 32px;${rise(t, sc.start + 0.6)}">${esc(d.meta)}</p>
+    <div style="display:flex;gap:16px;${rise(t, sc.start + 0.8)}">${d.members.map(m => `<span class="chip">${esc(m)}</span>`).join('')}</div></div>` };
+};
+
+R.bullets = (sc, t) => {
+  const d = sc.data, k = mapped(sc, stepAt(sc, t));
+  const items = d.points.map((p, i) => true ? `<div class="card" style="display:flex;align-items:center;gap:32px;min-height:200px;padding:40px;${rise(t, lineT(sc, i))}">
+     <span style="color:var(--accent)">${icon(p[1], 64)}</span><span style="font-size:46px;font-weight:600;line-height:1.25">${esc(p[0])}</span></div>` : '<div></div>').join('');
+  return { src: '', html: `<div class="content"><p class="eyebrow">Act 2 · The problem</p><h2 class="h1">${esc(d.heading)}</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px">${items}</div></div>` };
+};
+
+R.outputs = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t);
+  const t1 = lineT(sc, 1), d1 = sc.lines[1].dur;
+  const cards = d.items.map((it, i) => {
+    const ti = t1 + i * d1 / 4;
+    return true ? `<div class="card" style="${rise(t, ti)}"><div class="big" style="font-size:72px;color:var(--accent)">${esc(it[0])}</div>
+      <div style="font-size:36px;font-weight:600;margin:8px 0">${esc(it[1])}</div><div style="font-size:26px;color:var(--muted)">${esc(it[2])}</div></div>` : '<div></div>';
+  }).join('');
+  const goal = `<div class="card" style="border-color:var(--accent);margin-bottom:28px;${rise(t, lineT(sc,0))}"><span style="font-size:40px;font-weight:700">Goal: triage.</span>
+     <span style="font-size:36px;color:var(--text2)"> Point a human at the riskiest code first.</span></div>`;
+  const tail = true ? `<p style="font-size:30px;color:var(--text2);margin:24px 0 0;${rise(t, lineT(sc,2))}">${icon('check',28,'#22C55E')} Every prediction comes from models the group trained. No rule-based analyser at prediction time.</p>` : '';
+  return { src: 'README.md', html: `<div class="content"><h2 class="h2">${esc(d.heading)}</h2>${goal}
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:24px">${cards}</div>${tail}</div>` };
+};
+
+R.recap = (sc, t) => ({ src: '', html: `<div class="recap"><div style="${rise(t, sc.start + 0.1, 0.5, 30)}"><div class="card">
+   <p class="eyebrow" style="margin-bottom:24px">Act ${sc.act} recap</p><p>${esc(sc.data.text)}</p></div></div></div>` });
+
+R.datasets = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t);
+  const card = (x, i, col) => true ? `<div class="card" style="border-top:6px solid ${col};${rise(t, lineT(sc, i))}">
+     <p class="eyebrow" style="color:${col}">${esc(x.name)}</p><h3 style="font-size:44px;margin:0 0 24px">${esc(x.src)}</h3>
+     <p style="font-size:30px;margin:0 0 16px;color:var(--text2)">${esc(x.labels)}</p><p style="font-size:30px;margin:0;color:var(--text2)">${esc(x.use)}</p></div>` : '<div></div>';
+  return { src: 'README.md (Data section)', html: `<div class="content"><p class="eyebrow">Act 3 · Data</p><h2 class="h1">Two datasets, two jobs</h2>
+    <div class="grid2">${card(d.a, 1, '#38BDF8')}${card(d.b, 2, '#22C55E')}</div></div>` };
+};
+
+R.funnel = (sc, t) => {
+  const d = sc.data, k = mapped(sc, stepAt(sc, t));
+  const max = 120608;
+  const rows = d.stages.map((s, i) => {
+    const v = parseInt(s[0].replace(/,/g, ''));
+    const ti = lineT(sc, d.step_map.indexOf(i) >= 0 ? d.step_map.indexOf(i) : 0) + (i === 1 ? 1.2 : 0);
+    const w = 1180 * (v / max) * ease((t - ti) / 0.8);
+    return `<div style="display:flex;align-items:center;gap:28px;margin-bottom:22px;${rise(t, ti)}">
+      <div class="big" style="width:250px;text-align:right;font-size:46px">${esc(s[0])}</div>
+      <div style="width:1180px"><div style="height:56px;width:${w}px;border-radius:8px;background:linear-gradient(90deg,#0369A1,#38BDF8)"></div>
+      <div style="font-size:26px;color:var(--text2);margin-top:6px">${esc(s[1])}${s[2] ? ` <span style="color:var(--med-t)">· ${esc(s[2])}</span>` : ''}</div></div></div>`;
+  }).join('');
+  const split = true ? `<div style="display:flex;gap:24px;margin-top:12px;${rise(t, lineT(sc, 3))}">${d.split.map(([n, v], i) =>
+      `<div class="card" style="flex:${i===0?3:1};padding:20px 28px;border-color:${['#38BDF8','#F59E0B','#22C55E'][i]}"><div style="font-size:26px;color:var(--muted)">${n}</div><div class="big" style="font-size:44px">${v}</div></div>`).join('')}
+      <div style="align-self:center;font-size:26px;color:var(--text2);width:300px">Whole clone groups per split (70 / 15 / 15)</div></div>` : '';
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Act 3 · Data pipeline</p>${rows}${split}</div>` };
+};
+
+R.compare = (sc, t) => {
+  const d = sc.data, t0 = sc.lines[0].start, d0 = sc.lines[0].dur;
+  const tR = t0 + d0 * 0.55;
+  const box = (lbl, val, col, ti, pct) => `<div class="card" style="text-align:center;padding:48px;border-color:${col};${rise(t, ti)}">
+     <div style="font-size:36px;color:var(--text2);margin-bottom:16px">${lbl}</div>
+     <div class="big" style="font-size:150px;color:${col};line-height:1">${val}</div>
+     <div class="bar-track" style="margin-top:32px"><div class="bar-fill" style="width:${pct * ease((t-ti)/0.8)}%;background:${col}"></div></div></div>`;
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Why clone-aware splitting</p><h2 class="h2">${esc(d.heading)}</h2>
+    <div class="grid2" style="margin-top:40px">${box(d.left[0], d.left[1], '#EF4444', t0 + 0.6, 58.5)}${box(d.right[0], d.right[1], '#22C55E', tR, 0)}</div></div>` };
+};
+
+R.pipeline = (sc, t) => {
+  const d = sc.data, k = mapped(sc, stepAt(sc, t));
+  const parts = [];
+  d.stages.forEach((s, i) => {
+    if (i) parts.push(`<div class="arrow ${i <= k ? 'on' : ''}">→</div>`);
+    parts.push(`<div class="stage-box ${i === k ? 'on' : ''}" style="opacity:${i <= k ? 1 : .35}"><p class="eyebrow" style="font-size:22px">Step ${i+1}</p><h3>${esc(s[0])}</h3><p>${esc(s[1])}</p></div>`);
+  });
+  const arch = true ? `<div class="card" style="margin-top:36px;display:flex;gap:40px;align-items:center;${rise(t, lineT(sc, 2))}">
+     <span style="font-size:30px;font-weight:600">Neural network</span>
+     <span class="mono" style="font-size:32px;color:var(--accent)">20,000 → 512 → 128 → 7</span>
+     <span style="font-size:26px;color:var(--muted)">one output per weakness family (multi-label)</span></div>` : '';
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Act 4 · Method</p><h2 class="h2">From source code to a frozen model</h2>
+    <div style="display:flex;gap:16px;align-items:stretch;min-height:330px">${parts.join('')}</div>${arch}</div>` };
+};
+
+R.v2 = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t);
+  const bar = (lbl, v, col, ti) => `<div style="display:flex;align-items:center;gap:24px;margin:18px 0;${rise(t, ti)}">
+     <div style="width:180px;font-size:30px;font-weight:600">${lbl}</div>
+     <div class="bar-track" style="flex:1"><div class="bar-fill" style="width:${parseFloat(v)*100*ease((t-ti)/0.8)}%;background:${col}"></div></div>
+     <div class="big" style="width:140px;font-size:40px">${v}</div></div>`;
+  return { src: d.source, html: `<div class="content"><p class="eyebrow" style="color:var(--med)">Act 4 · Honest correction</p><h2 class="h2">${esc(d.heading)}</h2>
+    <div class="card" style="border-color:var(--med);${rise(t, lineT(sc,0))}"><span style="font-size:34px">${icon('alert',32,'#F59E0B')} Found: ${esc(d.found)}</span></div>
+    ${true ? `<div class="card" style="margin-top:20px;${rise(t, lineT(sc,1))}"><span style="font-size:34px">${icon('check',32,'#22C55E')} Fix: ${esc(d.action)}</span></div>` : ''}
+    ${true ? `<div class="card" style="margin-top:20px;${rise(t, lineT(sc,2))}"><div style="font-size:28px;color:var(--muted)">${esc(d.metric)}</div>
+      ${bar(d.v1[0], d.v1[1], '#38BDF8', lineT(sc,2)+0.2)}${bar(d.v2[0], d.v2[1], '#7DD3FC', lineT(sc,2)+0.5)}
+      <div style="font-size:26px;color:var(--text2)">${esc(d.note)}</div></div>` : ''}</div>` };
+};
+
+R.model_bars = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t), t0 = sc.start + 0.3;
+  const X = v => 960 * v;
+  const rows = d.rows.map((r, i) => {
+    const ti = t0 + i * 0.25, top = i === 0;
+    const g = ease((t - ti) / 0.9);
+    const leak = d.leak.find(l => r[0].startsWith(l[0] === 'MLP' ? 'MLP' : l[0]));
+    const ghost = (k >= 2 && leak) ? `<div style="position:absolute;left:0;top:0;bottom:0;width:${X(leak[2])*ease((t-lineT(sc,2))/0.8)}px;border:3px dashed #F59E0B;border-radius:8px"></div>
+        <div style="position:absolute;left:${X(leak[2]) + 130}px;top:4px;font-size:28px;color:var(--med-t);white-space:nowrap;opacity:${fade(t, lineT(sc,2)+0.6)}" class="mono">random split ${leak[2].toFixed(3)}</div>` : '';
+    return `<div style="display:flex;align-items:center;gap:24px;margin-bottom:22px;opacity:${(k >= 1 || top) ? 1 : (t < lineT(sc,0)+1 ? 1 : .55)}">
+      <div style="width:330px;text-align:right;font-size:30px;font-weight:${top?700:400}">${esc(r[0])}</div>
+      <div style="position:relative;width:1300px;height:48px">
+        <div style="position:absolute;left:0;top:0;bottom:0;width:${X(r[1])*g}px;border-radius:8px;background:${top ? '#38BDF8' : '#475569'}"></div>
+        <div style="position:absolute;top:22px;height:4px;left:${X(r[2])}px;width:${X(r[3]-r[2])}px;background:#F1F5F9;opacity:${g}"></div>
+        <div style="position:absolute;left:${X(r[1])*g + 14}px;top:4px;font-size:32px;font-weight:700;opacity:${g}" class="mono">${r[1].toFixed(3)}</div>${ghost}</div></div>`;
+  }).join('');
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Act 5 · Results</p><h2 class="h2" style="font-size:38px">${esc(d.heading)}</h2>
+    <div style="margin-top:24px">${rows}</div>
+    <div style="font-size:24px;color:var(--muted);margin-left:354px">White line: 95% bootstrap interval${k >= 2 ? ' · Dashed amber: same model scored on a random split (inflated)' : ''}</div></div>` };
+};
+
+R.smartbugs = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t);
+  const times = [lineT(sc,0)+0.6, lineT(sc,0)+sc.lines[0].dur*0.6, lineT(sc,1)];
+  const stats = d.stats.map((s, i) => true ? `<div class="card" style="${rise(t, times[i])}${i===2?';border-color:var(--med)':''}">
+     <div class="big" style="font-size:80px;color:${i===2?'#F59E0B':'#38BDF8'}">${s[0]}</div><div style="font-size:30px;font-weight:600;margin:6px 0">${esc(s[1])}</div>
+     <div style="font-size:26px;color:var(--muted)">${esc(s[2])}</div></div>` : '<div></div>').join('');
+  const pc = true ? `<div class="card" style="margin-top:28px;${rise(t, lineT(sc,2))}"><div style="font-size:28px;color:var(--muted);margin-bottom:12px">Recall per confirmed family</div>
+     ${d.per_class.map((r, i) => { const ti = lineT(sc,2)+0.2+i*0.2; return `<div style="display:flex;align-items:center;gap:24px;margin:12px 0">
+       <div style="width:280px;font-size:30px">${r[0]}</div><div class="bar-track" style="flex:1;height:38px"><div class="bar-fill" style="width:${r[1]*100*ease((t-ti)/0.8)}%;background:${i===0?'#22C55E':(i===2?'#F59E0B':'#38BDF8')}"></div></div>
+       <div class="big" style="width:140px;font-size:34px">${(r[1]*100).toFixed(1)}%</div><div style="width:190px;font-size:26px;color:var(--muted)">${r[2]} contracts</div></div>`; }).join('')}</div>` : '';
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Act 5 · External test</p><h2 class="h2">${esc(d.heading)}</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:24px">${stats}</div>${pc}</div>` };
+};
+
+R.hitrate = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t);
+  const groups = d.rows.map((r, i) => {
+    const ti = lineT(sc,0) + 0.8 + i * sc.lines[0].dur * 0.45, tr = lineT(sc,1);
+    const H = 440;
+    const col = (v, c, tt, lbl) => `<div style="display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:${H+80}px;width:220px">
+       <div class="big" style="font-size:44px;margin-bottom:8px;opacity:${fade(t,tt+0.4)}">${(v*100).toFixed(1)}%</div>
+       <div style="width:150px;height:${H*v*ease((t-tt)/0.9)}px;background:${c};border-radius:10px 10px 0 0"></div>
+       <div style="font-size:26px;color:var(--text2);margin-top:12px">${lbl}</div></div>`;
+    return `<div style="display:flex;flex-direction:column;align-items:center"><div style="display:flex;gap:24px;align-items:flex-end">
+       ${col(r[1], '#38BDF8', ti, 'Muhafiz.sol')}${col(r[2], '#475569', tr + i*0.3, 'Random lines')}</div>
+       <div style="font-size:34px;font-weight:700;margin-top:16px">${r[0]}</div></div>`;
+  }).join('');
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Act 5 · Explanations</p><h2 class="h2" style="font-size:38px">${esc(d.heading)}</h2>
+    <div style="display:flex;justify-content:center;gap:160px;margin-top:20px;border-bottom:2px solid var(--border2)">${groups}</div></div>` };
+};
+
+R.split = (sc, t) => {
+  const d = sc.data, kk = stepAt(sc, t), ci = Math.max(0, mapped(sc, kk)), c = d.cases[ci];
+  const showModel = (ci === 0 && kk >= 1) || (ci === 1 && kk >= 2);
+  const t0 = lineT(sc, ci === 0 ? 0 : 2), tm = ci === 0 ? lineT(sc, 1) : lineT(sc, 2) + 2.0;
+  const lines = c.lines.filter(([n]) => Math.abs(n - c.expected) <= 4);
+  const rows = lines.map(([n, s_]) => `<div class="ln ${n === c.expected ? 'hla' : ''}"><span class="n">${n}</span><span>${hl(s_)}</span></div>`).join('');
+  const ok = c.flagged;
+  const model = showModel ? `<div class="card" style="border-color:${ok ? 'var(--crit)' : 'var(--border2)'};${rise(t, tm)}">
+      <div style="font-size:28px;color:var(--muted)">Family score</div>
+      <div class="big" style="font-size:96px;color:${ok ? '#EF4444' : '#94A3B8'};line-height:1.1">${c.score}</div>
+      <div style="margin:16px 0 24px"><span class="chip ${ok ? 'crit' : ''}" style="font-size:28px">${icon(ok ? 'octagon' : 'x', 26)}${ok ? 'Flagged' : 'Not flagged (below alert)'}</span></div>
+      <div style="font-size:30px;line-height:1.4">Top-ranked line: <b class="mono">${c.model_top}</b>${c.model_top === c.expected ? ' <span style="color:var(--low-t)">= annotated line</span>' : ''}</div>
+      ${ok ? '' : '<div style="font-size:28px;color:var(--text2);margin-top:12px;line-height:1.4">The explanation points at the right line, but the score is too low to raise an alert.</div>'}</div>` : '';
+  return { src: d.source, html: `<div class="content" style="${rise(t, t0, 0.35, 10)}"><p class="eyebrow" style="color:${ci===0?'#22C55E':'#EF4444'}">${esc(c.title)}</p>
+    <h2 class="h2">${esc(d.heading)}</h2>
+    <div style="display:grid;grid-template-columns:1.45fr 1fr;gap:40px;align-items:start">
+      <div><div style="font-size:30px;font-weight:600;margin-bottom:12px;color:var(--med-t)">Expected · SmartBugs human annotation: line ${c.expected}</div>
+        <div class="code wrap" style="font-size:24px;line-height:34px">${rows}</div></div>
+      <div><div style="font-size:30px;font-weight:600;margin-bottom:12px;color:var(--accent)">Model output · Muhafiz.sol (model-v1)</div>${model}</div>
+    </div></div>` };
+};
+
+R.latency = (sc, t) => {
+  const d = sc.data;
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Act 5 · Speed</p><h2 class="h2">${esc(d.heading)}</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:40px">${d.stats.map((s, i) => `<div class="card" style="text-align:center;padding:48px 24px;${rise(t, sc.start + 0.3 + i*0.6)}">
+      <div class="big" style="font-size:76px;color:var(--accent)">${s[0]}</div><div style="font-size:30px;color:var(--text2);margin-top:12px">${esc(s[1])}</div></div>`).join('')}</div></div>` };
+};
+
+const CROP = { full: [0, 0, 1920, 1080], main: [470, 40, 1320, 742], cards: [1100, 96, 720, 405], editor: [300, 40, 1500, 844] };
+R.clip = (sc, t) => {
+  const k = Math.max(0, stepAt(sc, t)), ln = sc.lines[k];
+  const [a, b] = ln.clip, D = ln.slot, tau = clamp(t - ln.start, 0, D);
+  const src_t = (b - a) > D ? a + (b - a) * (tau / D) : a + Math.min(tau, b - a);
+  const idx = Math.max(1, Math.round(src_t * TL.capture_fps) + 1);
+  const crops = ['full', 'full', 'main', 'main', 'cards', 'main', 'main', 'main', 'editor', 'main', 'main'];
+  const [cx, cy, cw, ch] = CROP[crops[k] || 'main'];
+  const s = 1600 / cw;
+  return { notaudit: true, img: `../work/frames/f_${String(idx).padStart(5,'0')}.jpg`,
+    html: `<div class="clipwrap"><img id="clipimg" style="left:${-cx*s}px;top:${-cy*s}px;width:${1920*s}px;height:${1080*s}px"></div>` };
+};
+
+R.tryit = (sc, t) => {
+  const d = sc.data, t0 = sc.start + 0.3, D = sc.lines[0].dur;
+  return { notaudit: true, html: `<div class="content"><p class="eyebrow">Act 6 · Try it yourself</p><h2 class="h1">${esc(d.heading)}</h2>
+    <div class="code" style="font-size:34px;line-height:64px;padding:32px 40px;width:1300px">${d.steps.map((s, i) => {
+      const ti = t0 + i * D / 4; const n = Math.floor(s.length * clamp((t - ti) / 1.2));
+      return `<div style="opacity:${t >= ti ? 1 : 0}"><span style="color:#22C55E">$</span> ${esc(t >= ti ? s.slice(0, n) : s)}${t >= ti && n < s.length ? '' : ''}</div>`; }).join('')}</div>
+    <p style="font-size:28px;color:var(--muted);margin-top:24px">First run creates the environment; later runs start in seconds. Requires Python 3.12+.</p></div>` };
+};
+
+R.team = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t);
+  return { src: d.source, html: `<div class="content"><p class="eyebrow">Act 7 · Who did what</p><h2 class="h1">Group 39</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:28px">${d.members.map((m, i) => true ? `<div class="card" style="border-top:6px solid var(--accent);min-height:360px;${rise(t, lineT(sc,i))}">
+      <p class="eyebrow">${esc(m[2])}</p><h3 style="font-size:52px;margin:0 0 8px">${esc(m[0])}</h3><div class="mono" style="font-size:26px;color:var(--muted);margin-bottom:24px">${esc(m[1])}</div>
+      <p style="font-size:34px;line-height:1.35;margin:0;color:var(--text2)">${esc(m[3])}</p></div>` : '<div></div>').join('')}</div></div>` };
+};
+
+R.limits = (sc, t) => {
+  const d = sc.data, k = stepAt(sc, t);
+  const leftT = [lineT(sc,0), lineT(sc,1), lineT(sc,1) + sc.lines[1].dur*0.6];
+  const li = (txt, ti, ic, col) => true ? `<div style="display:flex;gap:16px;align-items:flex-start;margin:0 0 24px;${rise(t, ti)}"><span style="flex:none;margin-top:4px">${icon(ic, 34, col)}</span><span style="font-size:32px;line-height:1.35">${esc(txt)}</span></div>` : '';
+  return { src: 'docs/model_card.md · README.md', html: `<div class="content"><div class="grid2">
+    <div class="card" style="border-top:6px solid #F59E0B"><h2 class="h2" style="color:var(--med-t)">${esc(d.left_head)}</h2>${d.left.map((x, i) => li(x, leftT[i], 'alert', '#F59E0B')).join('')}</div>
+    <div class="card" style="border-top:6px solid #38BDF8;opacity:${k >= 2 ? 1 : .35}"><h2 class="h2" style="color:var(--accent)">${esc(d.right_head)}</h2>${d.right.map((x, i) => li(x, lineT(sc,2) + i * sc.lines[2].dur / 3, 'check', '#38BDF8')).join('')}</div>
+    </div></div>` };
+};
+
+R.end = (sc, t) => {
+  const d = sc.data;
+  return { notaudit: false, src: '', html: `<div class="content" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">
+    <h1 style="font-size:110px;margin:0;${rise(t, sc.start+0.1)}">${esc(d.title)}</h1>
+    <p class="mono" style="font-size:40px;color:var(--accent);margin:20px 0 40px;${rise(t, sc.start+0.4)}">${esc(d.repo)}</p>
+    <div class="card" style="max-width:1400px;border-color:var(--med);background:var(--med-bg);text-align:left;${rise(t, sc.start+0.7)}">
+      <div style="font-size:30px;line-height:1.45"><b style="color:var(--med-t)">Not an audit.</b> Muhafiz.sol is a student research tool and a fast first-pass triage aid. It does not replace a professional security audit, never certifies that a contract is safe, and is not affiliated with or approved by PVARA or any regulator.</div></div>
+    <p style="font-size:24px;color:var(--muted);margin-top:32px;${rise(t, sc.start+1)}">AI2002 · Fall 2026 · Group 39 · ${esc(d.credit)}</p></div>` };
+};
+
+/* ------------------------------------------------------------ render -- */
+const scenesAt = t => TL.scenes.find(s => t >= s.start && t < s.end) || TL.scenes[TL.scenes.length - 1];
+let lastImg = '';
+window.render = async function (t) {
+  const sc = scenesAt(t);
+  const out = R[sc.kind](sc, t);
+  const el = document.getElementById('scene');
+  el.innerHTML = out.html;
+  // 0.3 s dip-through-background transition between scenes
+  const op = Math.min(1, (t - sc.start) / 0.15, (sc.end - t) / 0.15);
+  el.style.opacity = sc.id === 0 ? Math.min(1, (sc.end - t) / 0.15) : Math.max(0, op);
+  // chapter markers
+  document.getElementById('chapters').innerHTML = TL.acts.map(a =>
+    `<span class="chap ${a.act === sc.act ? 'on' : (a.act < sc.act ? 'done' : '')}">${a.act}. ${a.name}</span>`).join('');
+  const badge = document.getElementById('srcbadge');
+  if (out.notaudit || sc.act === 6) {
+    badge.outerHTML = `<div id="srcbadge" class="notaudit">${icon('alert', 26, '#F59E0B')}Not an audit · first-pass triage only</div>`;
+  } else {
+    badge.outerHTML = `<div id="srcbadge"></div>`;
+  }
+  document.getElementById('src').innerHTML = (out.src && !(out.notaudit || sc.act === 6)) ? `<b>Source:</b> ${esc(out.src)}` : '';
+  // captions
+  const c = TL.captions.find(c => t >= c.start - 0.05 && t < c.end + 0.25);
+  document.getElementById('cap').innerHTML = c ? `<span>${esc(c.text)}</span>` : '';
+  if (out.img) {
+    const img = document.getElementById('clipimg');
+    img.src = out.img;
+    await img.decode().catch(() => {});
+  }
+  return true;
+};
+
+window.boot = async function (timeline) {
+  TL = timeline;
+  await document.fonts.ready;
+  return true;
+};
+</script>
+</body>
+</html>

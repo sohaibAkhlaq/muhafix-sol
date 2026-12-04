@@ -1,0 +1,423 @@
+1
+00:00:00,800 --> 00:00:03,514
+Here is a short lottery contract written in Solidity.
+
+2
+00:00:03,834 --> 00:00:07,073
+Players pay for a ticket, and one of them wins the whole balance.
+
+3
+00:00:07,393 --> 00:00:09,888
+Before we go on: could you spot the bug in
+
+4
+00:00:09,888 --> 00:00:12,976
+a code review? Pause here and look for five seconds.
+
+5
+00:00:18,296 --> 00:00:22,591
+Here it is. The winner is picked from block timestamp and block difficulty,
+
+6
+00:00:22,591 --> 00:00:25,225
+values that a miner can see and can influence.
+
+7
+00:00:25,545 --> 00:00:29,735
+Muhafiz.sol, our AI2002 project, flags this as bad randomness,
+
+8
+00:00:29,735 --> 00:00:34,601
+and the model's prediction on this contract takes about 65 milliseconds.
+
+9
+00:00:35,751 --> 00:00:41,427
+Muhafiz means guardian in Urdu. This is our implementation, from data to a working app.
+
+10
+00:00:42,577 --> 00:00:46,434
+Smart contracts are programs that hold and move real money on Ethereum.
+
+11
+00:00:46,754 --> 00:00:49,502
+Once deployed, their code is very hard to change,
+
+12
+00:00:49,502 --> 00:00:52,586
+so a bug that slips through can be exploited by anyone.
+
+13
+00:00:52,906 --> 00:00:56,408
+Professional audits are the right answer, but they take time and money.
+
+14
+00:00:56,728 --> 00:00:59,794
+And many students and small teams ship code without one.
+
+15
+00:01:00,944 --> 00:01:04,306
+Our goal is not to replace the auditor. It is triage:
+
+16
+00:01:04,306 --> 00:01:06,906
+point a human at the riskiest code first.
+
+17
+00:01:07,226 --> 00:01:12,604
+Given Solidity source, the system scores seven weakness families, gives an overall risk level,
+
+18
+00:01:12,604 --> 00:01:16,781
+finds the lines behind each score, and retrieves similar known contracts.
+
+19
+00:01:17,101 --> 00:01:20,294
+Every prediction comes from models we trained ourselves.
+
+20
+00:01:20,294 --> 00:01:23,715
+No rule-based analyser runs when the app makes a prediction.
+
+21
+00:01:24,865 --> 00:01:27,020
+In short: triage, not audit.
+
+22
+00:01:28,170 --> 00:01:30,700
+We use two datasets with two different jobs.
+
+23
+00:01:31,020 --> 00:01:35,313
+Dataset A, the Slither Audited Smart Contracts set, trains the model.
+
+24
+00:01:35,313 --> 00:01:40,478
+Its labels come from the Slither analyser, so they are weak, tool-generated labels.
+
+25
+00:01:40,798 --> 00:01:45,135
+Dataset B, SmartBugs Curated, has human annotations down to the line,
+
+26
+00:01:45,135 --> 00:01:47,460
+and is used only as an external test.
+
+27
+00:01:48,610 --> 00:01:51,997
+We start from about 120 thousand contracts.
+
+28
+00:01:52,317 --> 00:01:59,119
+Exact de-duplication removes 46 percent of them as copies, leaving about 65 thousand unique contracts.
+
+29
+00:01:59,439 --> 00:02:05,257
+Then MinHash with locality-sensitive hashing links near-duplicates into about 31 thousand clone groups.
+
+30
+00:02:05,577 --> 00:02:07,910
+Whole groups go to one split only:
+
+31
+00:02:07,910 --> 00:02:11,958
+70 percent for training, 15 for validation and 15 for test.
+
+32
+00:02:13,108 --> 00:02:18,333
+Why bother? With a plain random split, 58.5 percent of test contracts have a
+
+33
+00:02:18,333 --> 00:02:23,627
+clone in the training set. With our cluster-aware split, that number is zero.
+
+34
+00:02:24,777 --> 00:02:27,027
+So the test set is genuinely new code.
+
+35
+00:02:28,177 --> 00:02:30,958
+Each contract is cleaned first: comments are removed
+
+36
+00:02:30,958 --> 00:02:33,098
+and the code becomes a stream of tokens.
+
+37
+00:02:33,418 --> 00:02:37,936
+We turn them into TF-IDF features over one- to three-token phrases,
+
+38
+00:02:37,936 --> 00:02:43,129
+20,000 in all, plus a 512-dimension SVD version for the distance-based model.
+
+39
+00:02:43,449 --> 00:02:47,270
+We compare six models on the same features: a majority baseline,
+
+40
+00:02:47,270 --> 00:02:53,122
+logistic regression, a decision tree, a random forest, k-nearest neighbours, and a neural network.
+
+41
+00:02:53,442 --> 00:02:56,185
+Settings are chosen on validation with seed 42,
+
+42
+00:02:56,185 --> 00:02:58,812
+and each family gets its own alert threshold,
+
+43
+00:02:58,812 --> 00:03:02,256
+tuned for F2 so a missed bug costs more than a false alarm.
+
+44
+00:03:02,576 --> 00:03:05,695
+Then the model is frozen under a git tag, model-v1,
+
+45
+00:03:05,695 --> 00:03:08,386
+before we look at the test set or SmartBugs.
+
+46
+00:03:09,536 --> 00:03:12,444
+One honest correction. A review found that 42
+
+47
+00:03:12,444 --> 00:03:15,870
+SmartBugs contracts also appear in our training pool.
+
+48
+00:03:16,190 --> 00:03:18,995
+So we trained model-v2 with the same settings
+
+49
+00:03:18,995 --> 00:03:22,547
+after removing those clone groups, 46 contracts in total.
+
+50
+00:03:22,867 --> 00:03:29,603
+On validation the change is small: macro PR-AUC 0.846 for v1 and 0.839 for v2.
+
+51
+00:03:29,603 --> 00:03:35,389
+We also report v1's SmartBugs results on contracts with no overlap.
+
+52
+00:03:36,539 --> 00:03:40,161
+Six models, tuned on validation, frozen before testing.
+
+53
+00:03:41,311 --> 00:03:47,323
+On the held-out test split, the neural network leads with a macro PR-AUC of 0.862.
+
+54
+00:03:47,643 --> 00:03:54,351
+Logistic regression follows at 0.837, and the majority baseline sits at 0.227.
+
+55
+00:03:54,671 --> 00:03:58,238
+A random split would have flattered every model:
+
+56
+00:03:58,238 --> 00:04:03,736
+the network's PR-AUC would rise to 0.908, and the random forest's by 0.09.
+
+57
+00:04:04,886 --> 00:04:11,140
+On SmartBugs, the human-labelled benchmark, the network finds 62.6 percent of contracts in
+
+58
+00:04:11,140 --> 00:04:16,422
+the confirmed families, and 52.9 percent of the 51 with no training overlap.
+
+59
+00:04:16,742 --> 00:04:20,969
+On clean test contracts, it raises a false alarm 28.8 percent
+
+60
+00:04:20,969 --> 00:04:24,573
+of the time. That is the price of tuning for recall.
+
+61
+00:04:24,893 --> 00:04:30,399
+Reentrancy is its strongest family on SmartBugs, at 87.1 percent recall.
+
+62
+00:04:30,399 --> 00:04:34,835
+Unchecked low-level calls is the weakest, at 48.1 percent.
+
+63
+00:04:35,985 --> 00:04:40,957
+Explanations matter too. For confirmed families, the line the model ranks
+
+64
+00:04:40,957 --> 00:04:45,521
+first is an annotated vulnerable line in 83.5 percent of contracts,
+
+65
+00:04:45,521 --> 00:04:49,063
+and the top three lines contain one in 93.4 percent.
+
+66
+00:04:49,383 --> 00:04:53,769
+Picking lines at random would score 4.5 and 13.2 percent.
+
+67
+00:04:54,919 --> 00:04:58,426
+Here is the expected label beside the model's output.
+
+68
+00:04:58,426 --> 00:05:03,057
+In SmartBugs' EtherStore contract, the human annotation marks line 27.
+
+69
+00:05:03,377 --> 00:05:08,941
+The model scores reentrancy at 99.7 percent, and its top line is line 27.
+
+70
+00:05:09,261 --> 00:05:13,624
+And here is a failure. In old blockhash, the bad-randomness bug is
+
+71
+00:05:13,624 --> 00:05:17,524
+annotated on line 35. The model even ranks that line first,
+
+72
+00:05:17,524 --> 00:05:21,820
+but it scores the family at zero, so the contract is not flagged.
+
+73
+00:05:22,140 --> 00:05:25,472
+Weak labels and unfamiliar patterns cause misses like this,
+
+74
+00:05:25,472 --> 00:05:28,296
+which is exactly why this is triage, not an audit.
+
+75
+00:05:29,446 --> 00:05:33,526
+And it is fast: one prediction takes 59 to 65 milliseconds on
+
+76
+00:05:33,526 --> 00:05:38,476
+our demo contracts, and the line explanation takes under 200 milliseconds.
+
+77
+00:05:39,626 --> 00:05:42,492
+Strong on held-out data, honest about its misses.
+
+78
+00:05:43,642 --> 00:05:47,104
+Now the live app, running from our repository with the frozen model.
+
+79
+00:05:47,424 --> 00:05:50,760
+We pick the BlockLottery sample from the sidebar and press Analyse.
+
+80
+00:05:51,080 --> 00:05:53,444
+Within a few seconds the result is in.
+
+81
+00:05:53,444 --> 00:05:56,679
+Critical risk, with three of seven families flagged.
+
+82
+00:05:56,999 --> 00:06:02,459
+Bad randomness scores 100 percent against an alert threshold of 27.6 percent.
+
+83
+00:06:02,779 --> 00:06:05,823
+Each card shows the score, the alert threshold,
+
+84
+00:06:05,823 --> 00:06:10,227
+the margin and the test PR-AUC. The dashed line marks the threshold.
+
+85
+00:06:10,547 --> 00:06:14,348
+For bad randomness, no single line changes the score by 0.01:
+
+86
+00:06:14,348 --> 00:06:19,396
+the score is saturated, and the app says so rather than inventing an explanation.
+
+87
+00:06:19,716 --> 00:06:22,819
+Below are the three most similar training contracts.
+
+88
+00:06:22,819 --> 00:06:26,518
+One of them, called Lottery, was also labelled bad randomness.
+
+89
+00:06:26,838 --> 00:06:30,962
+Results export as Markdown or JSON, each with a timestamp and the disclaimer.
+
+90
+00:06:31,282 --> 00:06:34,385
+Now a contract we paste in ourselves: a shared wallet
+
+91
+00:06:34,385 --> 00:06:38,308
+that sends Ether before updating the balance, and checks tx.origin.
+
+92
+00:06:38,628 --> 00:06:45,180
+Access control scores 100 percent and reentrancy 49.2 percent, both above their thresholds.
+
+93
+00:06:45,500 --> 00:06:48,711
+The line view puts the tx.origin check first:
+
+94
+00:06:48,711 --> 00:06:53,206
+removing that one line drops the access-control score by 0.317.
+
+95
+00:06:54,356 --> 00:06:59,449
+Try it yourself: clone the repository, then double-click run.bat on
+
+96
+00:06:59,449 --> 00:07:04,085
+Windows or run bash run.sh on Linux, and open localhost 8501.
+
+97
+00:07:05,235 --> 00:07:06,924
+Real app, real values.
+
+98
+00:07:08,074 --> 00:07:12,962
+Who did what. Talha Sami built the data foundation and the feature pipeline.
+
+99
+00:07:13,282 --> 00:07:15,952
+Sohaib did the modelling, tuning and evaluation.
+
+100
+00:07:16,272 --> 00:07:19,873
+Shaiman built the explainability, the Streamlit app and the delivery.
+
+101
+00:07:21,023 --> 00:07:26,902
+Our limitations are real. Training labels come from Slither, so its blind spots carry over.
+
+102
+00:07:27,222 --> 00:07:31,949
+Integer overflow, denial of service and front-running have no matching training labels,
+
+103
+00:07:31,949 --> 00:07:34,883
+and a low-risk result never proves a contract is safe.
+
+104
+00:07:35,203 --> 00:07:38,485
+Next, we would evaluate model-v2 on test and SmartBugs,
+
+105
+00:07:38,485 --> 00:07:42,484
+add labels beyond Slither, and try models that read code structure.
+
+106
+00:07:43,634 --> 00:07:48,997
+Muhafiz.sol is a first-pass guardian, not a certificate. Thank you for watching.

@@ -1,0 +1,1 @@
+Muhafiz.sol reads Solidity source and, in about 65 ms, scores seven weakness families, ranks the lines behind each score and finds similar known contracts. Test macro PR-AUC 0.862 on a clone-aware split, and on SmartBugs the top 3 lines contain the real bug in 93.4% of confirmed cases. A first-pass triage aid, not an audit. AI2002 Group 39: github.com/tlhaasami/muhafix-sol
