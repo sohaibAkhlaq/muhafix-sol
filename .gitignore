@@ -52,3 +52,6 @@ models/v2/experiments/
 
 # local working files (web page source, Linux wheels for WSL, handoff notes)
 local_work/
+
+# Video build intermediates (frames, raw captures, audio stems)
+video/work/

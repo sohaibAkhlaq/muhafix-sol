@@ -1,0 +1,71 @@
+Muhafiz.sol live demo: run log
+=================================
+
+Recorded by video/captures/capture_demo.py with Playwright (Chromium), viewport 1920x1080, dark theme,
+against the app started with `streamlit run app/app.py` from this repository (frozen model-v1, MLP, sensitivity 1.00x).
+All values below were read back from the rendered page (DOM text) at the end of each run. The video shows the
+recording itself; no number was edited. Times are seconds from the start of the recording.
+
+Events:
+     4.33s  empty_state_ready
+    10.59s  sample_loaded
+    13.79s  analyse_clicked_1
+    16.98s  results_ready_1
+    19.66s  summary_in_view_1
+    24.50s  families_in_view_1
+    32.09s  lines_in_view_1
+    35.33s  code_in_view_1
+    59.08s  similar_in_view_1
+    81.64s  export_in_view_1
+    86.58s  back_to_editor
+    88.03s  contract_pasted
+    92.27s  analyse_clicked_2
+    93.11s  results_ready_2
+    95.17s  summary_in_view_2
+   100.01s  families_in_view_2
+   105.96s  code_in_view_2
+   130.42s  disclaimer_in_view_2
+   133.43s  end
+
+== run1_sample_04_weak_randomness_lottery.sol
+  banner: Scanned 04_weak_randomness_lottery.sol: 7 families scored, 3 at or above their alert threshold.
+  risk: Critical risk
+  summary cell: PEAK SCORE | 100% | Bad randomness · 100.0%
+  summary cell: FAMILIES FLAGGED | 3 / 7 | 111 ms · Neural Network (MLP)
+  family: Bad randomness         Flagged      Score: 100.0% | Alert threshold: 27.6% | Margin (pts): 72.4 above | Test PR-AUC: 0.86
+  family: Access control         Flagged      Score: 56.8% | Alert threshold: 41.9% | Margin (pts): 15.0 above | Test PR-AUC: 0.76
+  family: Other weaknesses       Flagged      Score: 9.6% | Alert threshold: 9.2% | Margin (pts): 0.5 above | Test PR-AUC: 0.91
+  family: Reentrancy             Below alert  Score: 0.3% | Alert threshold: 24.8% | Margin (pts): 24.5 below | Test PR-AUC: 0.86
+  family: Unchecked calls        Below alert  Score: 0.0% | Alert threshold: 10.7% | Margin (pts): 10.7 below | Test PR-AUC: 0.96
+  family: Arithmetic precision   Below alert  Score: 0.0% | Alert threshold: 31.1% | Margin (pts): 31.1 below | Test PR-AUC: 0.85
+  family: Locked ether           Below alert  Score: 0.0% | Alert threshold: 30.6% | Margin (pts): 30.6 below | Test PR-AUC: 0.83
+  highlighted line pills: none (no single line changes the score by >= 0.01)
+  similar: Game1 | Cosine similarity | 68.2% | no flagged class | Open on Etherscan
+  similar: Lottery | Cosine similarity | 68.2% | Bad randomness | Open on Etherscan
+  similar: Exhibition | Cosine similarity | 65.4% | Access control | Bad randomness | Open on Etherscan
+  disclaimer visible on page: True
+
+== run2_pasted_SharedWallet
+  banner: Scanned pasted-contract.sol: 7 families scored, 2 at or above their alert threshold.
+  risk: Critical risk
+  summary cell: PEAK SCORE | 100% | Access control · 100.0%
+  summary cell: FAMILIES FLAGGED | 2 / 7 | 102 ms · Neural Network (MLP)
+  family: Access control         Flagged      Score: 100.0% | Alert threshold: 41.9% | Margin (pts): 58.1 above | Test PR-AUC: 0.76
+  family: Reentrancy             Flagged      Score: 49.2% | Alert threshold: 24.8% | Margin (pts): 24.4 above | Test PR-AUC: 0.86
+  family: Unchecked calls        Below alert  Score: 8.0% | Alert threshold: 10.7% | Margin (pts): 2.6 below | Test PR-AUC: 0.96
+  family: Other weaknesses       Below alert  Score: 0.8% | Alert threshold: 9.2% | Margin (pts): 8.4 below | Test PR-AUC: 0.91
+  family: Arithmetic precision   Below alert  Score: 0.0% | Alert threshold: 31.1% | Margin (pts): 31.1 below | Test PR-AUC: 0.85
+  family: Bad randomness         Below alert  Score: 0.0% | Alert threshold: 27.6% | Margin (pts): 27.6 below | Test PR-AUC: 0.86
+  family: Locked ether           Below alert  Score: 0.0% | Alert threshold: 30.6% | Margin (pts): 30.6 below | Test PR-AUC: 0.83
+  highlighted line pills: #1 · Access control −0.317, #2 · Access control −0.011
+  similar: PoormansHoneyPot | Cosine similarity | 83.1% | Reentrancy | Open on Etherscan
+  similar: keepMyEther | Cosine similarity | 81.1% | Reentrancy | Unchecked calls | Open on Etherscan
+  similar: LogFile | Cosine similarity | 78.3% | Access control | Reentrancy | Open on Etherscan
+  disclaimer visible on page: True
+
+Cross-check with src/ (same frozen model, run directly, not through the UI):
+  pasted SharedWallet, access-control 0.9995: top lines (21, drop 0.317, 'require(tx.origin == owner);'), (22, 0.011), (16, 0.003)
+  pasted SharedWallet, reentrancy 0.4924: top lines (16, drop 0.475, 'msg.sender.call.value(amount)();'), (6, 0.471), (11, 0.258)
+  04_weak_randomness_lottery.sol, bad-randomness: only line 15 ranked, drop 0.004 (< 0.01 display cut-off); function random() drop 0.018
+
+Pasted contract source: video/captures/pasted_contract.sol
