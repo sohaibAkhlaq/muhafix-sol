@@ -8,3 +8,7 @@
 *.ipynb text eol=lf
 *.sh text eol=lf
 *.bat text eol=crlf
+*.mp4 binary
+*.jpg binary
+*.wav binary
+*.m4a binary

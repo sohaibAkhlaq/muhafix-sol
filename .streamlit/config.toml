@@ -1,33 +1,70 @@
+# Muhafiz.sol theme. Two complete themes: dark (primary design) and light.
+# Users switch with the app menu (top right) > Settings > Theme. Streamlit sets
+# `color-scheme` on .stApp to match, and app/styles.py resolves every custom
+# colour token with CSS light-dark(), so native widgets and custom HTML always
+# change together. Colour values mirror the TOKENS table in app/styles.py.
 [theme]
 base = "dark"
+font = "'Inter', 'Segoe UI', system-ui, sans-serif"
+codeFont = "'JetBrains Mono', ui-monospace, Consolas, monospace"
+baseRadius = "6px"
+showWidgetBorder = true
+
+[theme.dark]
 primaryColor = "#38BDF8"
 backgroundColor = "#0B0F14"
-secondaryBackgroundColor = "#111821"
+secondaryBackgroundColor = "#16202C"
 textColor = "#F1F5F9"
-font = "sans serif"
-baseRadius = "10px"
 borderColor = "#1E2A37"
+linkColor = "#7DD3FC"
 dataframeBorderColor = "#1E2A37"
 dataframeHeaderBackgroundColor = "#16202C"
-dataframeHeaderTextColor = "#E2E8F0"
-# Semantic status tokens chosen for WCAG AA contrast on dark console surfaces
-blueColor = "#38BDF8"
-blueBackgroundColor = "#0C2233"
-blueTextColor = "#7DD3FC"
-greenColor = "#22C55E"
-greenBackgroundColor = "#0B2918"
-greenTextColor = "#86EFAC"
-orangeColor = "#F59E0B"
-orangeBackgroundColor = "#2A1F08"
-orangeTextColor = "#FCD34D"
 redColor = "#EF4444"
 redBackgroundColor = "#2E1014"
 redTextColor = "#FCA5A5"
+orangeColor = "#F59E0B"
+orangeBackgroundColor = "#2A1F08"
+orangeTextColor = "#FCD34D"
+greenColor = "#22C55E"
+greenBackgroundColor = "#0B2918"
+greenTextColor = "#86EFAC"
+blueColor = "#38BDF8"
+blueBackgroundColor = "#0C2233"
+blueTextColor = "#7DD3FC"
 
-[theme.sidebar]
+[theme.dark.sidebar]
 backgroundColor = "#0E141B"
+secondaryBackgroundColor = "#16202C"
+
+[theme.light]
+primaryColor = "#0369A1"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#EEF2F6"
+textColor = "#0F172A"
+borderColor = "#CBD5E1"
+linkColor = "#0369A1"
+dataframeBorderColor = "#CBD5E1"
+dataframeHeaderBackgroundColor = "#EEF2F6"
+redColor = "#DC2626"
+redBackgroundColor = "#FEE2E2"
+redTextColor = "#991B1B"
+orangeColor = "#D97706"
+orangeBackgroundColor = "#FEF3C7"
+orangeTextColor = "#92400E"
+greenColor = "#16A34A"
+greenBackgroundColor = "#DCFCE7"
+greenTextColor = "#166534"
+blueColor = "#0369A1"
+blueBackgroundColor = "#E0F2FE"
+blueTextColor = "#075985"
+
+[theme.light.sidebar]
+backgroundColor = "#F1F5F9"
+secondaryBackgroundColor = "#E2E8F0"
 
 [client]
+# "minimal" keeps only the main menu (needed for the light/dark switch) and
+# hides developer options; the header is given a solid background in styles.py.
 toolbarMode = "minimal"
 
 [server]
