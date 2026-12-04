@@ -289,7 +289,6 @@ SCENES = [
     ]),
     dict(act=7, kind="end", hold=3.5, data=dict(
         title="Muhafiz.sol", repo="github.com/tlhaasami/muhafix-sol",
-        credit="Music: Sascha Ende, ende.app (CC BY 4.0)",
     ), lines=[
         ("Muhafiz.sol is a first-pass guardian, not a certificate. Thank you for watching.",
          "Muhafiz dot sol is a first-pass guardian, not a certificate. Thank you for watching."),

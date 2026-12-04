@@ -23,7 +23,7 @@ NOTES = {
  "tryit": "Engagement: 'try it yourself' terminal card with the exact reproduce steps.",
  "team": "Three member cards, credited per README.",
  "limits": "Limitations (left) and next steps (right).",
- "end": "Closing card: repository link, full disclaimer, music credit.",
+ "end": "Closing card: repository link and the full disclaimer.",
 }
 mm = lambda x: f"{int(x//60)}:{int(x%60):02d}"
 L = ["# Storyboard: Muhafiz.sol implementation video", "",

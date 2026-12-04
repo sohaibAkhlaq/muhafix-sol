@@ -3,6 +3,7 @@
 usage:
   python render.py frames [workers]        all frames -> video/work/render/r_00001.jpg ...
   python render.py stills t1 t2 ...        selected times -> video/work/stills/s_<t>.jpg
+  python render.py range a b               re-render frames a..b-1 in place
 """
 
 import json
@@ -65,7 +66,9 @@ def stills(times):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "frames":
+    if sys.argv[1] == "range":   # re-render frames [a, b) in place (0-based)
+        render_range((int(sys.argv[2]), int(sys.argv[3]), str(WORK / "render")))
+    elif sys.argv[1] == "frames":
         frames(int(sys.argv[2]) if len(sys.argv) > 2 else 6)
     else:
         stills(sys.argv[2:])

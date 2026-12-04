@@ -103,7 +103,6 @@ Rounded spoken figures ("about 120 thousand") are shown exactly on screen.
 | Next steps (model-v2 test and SmartBugs evaluation; labels beyond Slither; structure-aware models) | proposals | `README.md` (model-v2 commands not yet run for test/SmartBugs: `reports/tables/v2/` has validation tables only) |
 | Repository | github.com/tlhaasami/muhafix-sol | `README.md` |
 | Disclaimer text | | `app/components.py` (`DISCLAIMER`) |
-| Music credit | Sascha Ende, ende.app, CC BY 4.0 | brag skill `assets/music/README.md` |
 
 ## Discrepancies found while checking
 

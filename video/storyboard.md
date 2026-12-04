@@ -52,4 +52,4 @@ split-screen success/failure case.
 
 - **7:07-7:20** `team`: Three member cards, credited per README.
 - **7:20-7:43** `limits`: Limitations (left) and next steps (right).
-- **7:43-7:52** `end`: Closing card: repository link, full disclaimer, music credit.
+- **7:43-7:52** `end`: Closing card: repository link and the full disclaimer.

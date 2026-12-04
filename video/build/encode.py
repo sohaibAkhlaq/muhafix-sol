@@ -32,13 +32,14 @@ if not (WORK / "r_00001_original.jpg").exists():
 shutil.copy(poster, first)
 
 meta = [";FFMETADATA1", "title=Muhafiz.sol: implementation video (AI2002, Group 39)", "artist=Group 39",
-        "comment=Not an audit. First-pass triage aid. Music: Sascha Ende, ende.app (CC BY 4.0)"]
+        "comment=Not an audit. First-pass triage aid."]
 for a in TL["acts"]:
     meta += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={int(a['start'] * 1000)}",
              f"END={int(a['end'] * 1000)}", f"title={a['act']}. {a['name']}"]
 (WORK / "chapters.ffmeta").write_text("\n".join(meta) + "\n", encoding="utf-8")
 
 out = ROOT / "video" / "muhafiz_implementation.mp4"
+tmp = WORK / "encode_tmp.mp4"
 cmd = [FF, "-hide_banner", "-loglevel", "error", "-stats", "-y",
        "-framerate", str(FPS), "-i", str(frames / "r_%05d.jpg"),
        "-i", str(WORK / "mix.wav"),
@@ -46,10 +47,11 @@ cmd = [FF, "-hide_banner", "-loglevel", "error", "-stats", "-y",
        "-i", str(ROOT / "video" / "captions.srt"),
        "-map", "0:v", "-map", "1:a", "-map", "3:s", "-map_metadata", "2", "-map_chapters", "2",
        "-vf", "scale=in_range=full:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-       "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-r", str(FPS),
+       "-c:v", "libx264", "-preset", "slow", "-crf", "20", "-r", str(FPS), "-g", str(2 * FPS), "-keyint_min", str(FPS),
        "-profile:v", "high", "-level", "4.1",
        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
        "-c:s", "mov_text", "-metadata:s:s:0", "language=eng",
-       "-t", f"{TL['frames'] / FPS:.3f}", "-movflags", "+faststart", str(out)]
+       "-t", f"{TL['frames'] / FPS:.3f}", "-movflags", "+faststart", str(tmp)]
 subprocess.run(cmd, check=True)
+tmp.replace(out)  # only a complete encode ever replaces the deliverable
 print("wrote", out, f"{out.stat().st_size / 1e6:.1f} MB")
